@@ -147,7 +147,7 @@ clean-atm-sci:
 
 .PHONY: deep-clean
 deep-clean: clean
-	@$(DOCKER) container ls --all --quiet | xargs -r $(DOCKER) container stop
+	@$(DOCKER) container ls --quiet | xargs -r $(DOCKER) container stop
 	@$(DOCKER) system prune --force --volumes
 
 .PHONY: reset
