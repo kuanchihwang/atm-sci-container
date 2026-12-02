@@ -18,6 +18,7 @@ case "${GPU}" in
             cuda-cudart-devel-12-9 cuda-driver-devel-12-9 cuda-nvml-devel-12-9 libcublas-devel-12-9
         dnf -y config-manager --set-disabled cuda-rhel9-x86_64
         rm -fr /etc/ld.so.conf.d/*cuda*.conf
+        rm -fr /usr/local/cuda-12.9/lib64/stubs/*.a
         while IFS="" read -r f; do
             # Remove the static library if the shared one also exists, but spare the CUDA runtime library.
             if [ -f "${f%_static.a}.so" ] && [ "$(basename "${f}")" != "libcudart_static.a" ]; then
@@ -36,6 +37,7 @@ case "${GPU}" in
             cuda-cudart-devel-13-0 cuda-driver-devel-13-0 cuda-nvml-devel-13-0 libcublas-devel-13-0
         dnf -y config-manager --set-disabled cuda-rhel9-x86_64
         rm -fr /etc/ld.so.conf.d/*cuda*.conf
+        rm -fr /usr/local/cuda-13.0/lib64/stubs/*.a
         while IFS="" read -r f; do
             # Remove the static library if the shared one also exists, but spare the CUDA runtime library.
             if [ -f "${f%_static.a}.so" ] && [ "$(basename "${f}")" != "libcudart_static.a" ]; then
