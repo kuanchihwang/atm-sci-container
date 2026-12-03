@@ -28,6 +28,22 @@ create_or_reuse_user() {
     fi
 }
 
+export_environment() {
+    # Simulate a login shell despite not actually being one.
+    export HOME="$(getent passwd "${CONTAINER_USER}" | cut -d ":" -f 6)"
+    export LOGNAME="${CONTAINER_USER}"
+    export USER="${CONTAINER_USER}"
+
+    case "${MPI}" in
+        mpich-*)
+            if [ "${GPU}" != "none" ]; then
+                # Make GPU-enabled MPICH work on CPU-only systems by default.
+                export MPIR_CVAR_ENABLE_GPU="0"
+            fi
+            ;;
+    esac
+}
+
 source_entrypoint_hook() {
     ENTRYPOINT_HOOK_PATH="$(dirname "$(realpath "${0}")")/container-entrypoint-hook.sh"
 
@@ -36,7 +52,7 @@ source_entrypoint_hook() {
     fi
 }
 
-# The command to execute, along with its arguments, is passed as `${@}` to this entry point.
+# The command to execute, along with its arguments, is passed as `${@}` to this entrypoint.
 # `${1}` is the command itself. If `${1}` is not supplied, default to `/bin/bash`.
 if [ -z "${1:-}" ]; then
     set -- /bin/bash
@@ -48,12 +64,7 @@ if ! command -v "${1}" 1>/dev/null 2>&1; then
 fi
 
 create_or_reuse_user
-
-# Simulate a login shell despite not actually being one.
-export HOME="$(getent passwd "${CONTAINER_USER}" | cut -d ":" -f 6)"
-export LOGNAME="${CONTAINER_USER}"
-export USER="${CONTAINER_USER}"
-
+export_environment
 source_entrypoint_hook
 
 if [ "$(id -u)" = "0" ]; then
