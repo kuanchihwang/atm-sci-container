@@ -19,6 +19,11 @@ case "${GPU}" in
         dnf -y config-manager --set-disabled cuda-rhel9-x86_64
         rm -fr /etc/ld.so.conf.d/*cuda*.conf
         rm -fr /usr/local/cuda-12.9/lib64/stubs/*.a
+        # Set up the symbolic links (e.g., `libcuda.so.1` -> `libcuda.so`, `libnvidia-ml.so.1` -> `libnvidia-ml.so`) for the stub libraries,
+        # which are needed when dynamically linking against CUDA without the presence of an actual NVIDIA GPU driver.
+        ldconfig -n /usr/local/cuda-12.9/lib64/stubs
+        # The real libraries are supposed to be mounted at run time, overwriting the stub ones.
+        ln -s /usr/local/cuda-12.9/lib64/stubs/libcuda.so* /usr/lib64
         while IFS="" read -r f; do
             # Remove the static library if the shared one also exists, but spare the CUDA runtime library.
             if [ -f "${f%_static.a}.so" ] && [ "$(basename "${f}")" != "libcudart_static.a" ]; then
@@ -38,6 +43,11 @@ case "${GPU}" in
         dnf -y config-manager --set-disabled cuda-rhel9-x86_64
         rm -fr /etc/ld.so.conf.d/*cuda*.conf
         rm -fr /usr/local/cuda-13.0/lib64/stubs/*.a
+        # Set up the symbolic links (e.g., `libcuda.so.1` -> `libcuda.so`, `libnvidia-ml.so.1` -> `libnvidia-ml.so`) for the stub libraries,
+        # which are needed when dynamically linking against CUDA without the presence of an actual NVIDIA GPU driver.
+        ldconfig -n /usr/local/cuda-13.0/lib64/stubs
+        # The real libraries are supposed to be mounted at run time, overwriting the stub ones.
+        ln -s /usr/local/cuda-13.0/lib64/stubs/libcuda.so* /usr/lib64
         while IFS="" read -r f; do
             # Remove the static library if the shared one also exists, but spare the CUDA runtime library.
             if [ -f "${f%_static.a}.so" ] && [ "$(basename "${f}")" != "libcudart_static.a" ]; then
