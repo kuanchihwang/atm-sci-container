@@ -368,6 +368,7 @@ jobs:
           esac
 
       - name: Clean up
+        if: ${{ always() }}
         run: |
           set -euo pipefail
 
