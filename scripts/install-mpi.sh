@@ -206,7 +206,7 @@ compile_and_install_open_mpi_4() {
 
 compile_and_install_open_mpi_5() {
     case "${GPU}" in
-        cuda-*)
+        cuda-12|cuda-13)
             set -- "--with-cuda=${GPU_PREFIX}"
             ;;
         none)

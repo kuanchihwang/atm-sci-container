@@ -192,7 +192,7 @@ compile_and_install_hwloc() {
     HWLOC_PREFIX="${INFRASTRUCTURE_PREFIX}/base"
 
     case "${GPU}" in
-        cuda-*)
+        cuda-12|cuda-13)
             set -- "--with-cuda=${GPU_PREFIX}"
             ;;
         none)
@@ -590,7 +590,7 @@ compile_and_install_ucc() {
 
 compile_and_install_libfabric() {
     case "${GPU}" in
-        cuda-*)
+        cuda-12|cuda-13)
             set -- "--enable-cuda-dlopen" "--with-cuda=${GPU_PREFIX}"
             ;;
         none)
