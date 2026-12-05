@@ -406,6 +406,8 @@ compile_and_install_pmix() {
 
     echo ">>>>> Installing PMIx"
     make_install
+    echo "" >> "${INFRASTRUCTURE_PREFIX}/base/etc/pmix-mca-params.conf"
+    echo "psec = native" >> "${INFRASTRUCTURE_PREFIX}/base/etc/pmix-mca-params.conf"
 
     echo ">>>>> PMIx - OK"
     cd -
