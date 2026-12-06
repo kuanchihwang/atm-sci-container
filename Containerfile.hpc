@@ -199,6 +199,7 @@ ENV PATH="${MPI_PREFIX}/bin${PATH:+:${PATH}}"
 
 FROM set-default-${MPI} AS hpc-container
 COPY scripts/container-entrypoint.sh /usr/local/bin/
+COPY scripts/container-entrypoint-hook.sh /usr/local/bin/
 ENTRYPOINT ["/usr/local/bin/container-entrypoint.sh"]
 CMD ["/bin/bash"]
 # https://specs.opencontainers.org/image-spec/annotations
