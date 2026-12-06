@@ -36,7 +36,7 @@ source_entrypoint_hook() {
     fi
 }
 
-# The command to execute, along with its arguments, is passed as `${@}` to this entry point.
+# The command to execute, along with its arguments, is passed as `${@}` to this entrypoint.
 # `${1}` is the command itself. If `${1}` is not supplied, default to `/bin/bash`.
 if [ -z "${1:-}" ]; then
     set -- /bin/bash
