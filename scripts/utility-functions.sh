@@ -486,4 +486,6 @@ escape_unique() {
     for x in "${@}"; do
         printf '%q\n' "${x}"
     done | awk '!seen[$0]++' | xargs -d '\n'
+
+    return 0
 }
