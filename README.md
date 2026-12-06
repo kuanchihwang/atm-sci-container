@@ -328,7 +328,7 @@ The container entrypoint sets `PATH`, `LD_LIBRARY_PATH`, `CMAKE_PREFIX_PATH`, an
 By default, `CONTAINER_PRESET` and `CONTAINER_ENVIRONMENT` are not set, yielding a clean environment.
 
 > [!IMPORTANT]
-> Presets and environment components are configured at run time by the container entrypoint hook at `/usr/local/bin/container-entrypoint-hook.sh`, which is only present in `atm-sci-container`. They have no effect in `hpc-container`, where compiler toolchain and MPI library paths are already configured at build time.
+> Presets and environment components are configured at run time by the container entrypoint hook at `/usr/local/bin/container-entrypoint-hook.sh`. They have no effect in `hpc-container`, where compiler toolchain and MPI library paths are already configured at build time.
 
 #### Presets
 
