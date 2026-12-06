@@ -6,6 +6,8 @@ ARG SOURCE_DATA_TAG
 FROM ${DATA_IMAGE_NAME}:${SOURCE_DATA_TAG} AS source-data
 
 FROM ${BASE_IMAGE_NAME}:${BASE_IMAGE_TAG} AS install-libraries
+ENV LIBRARY_PREFIX_COMPILER_SPECIFIC="/opt/hpc/compiler/${COMPILER}"
+ENV LIBRARY_PREFIX_MPI_SPECIFIC="/opt/hpc/mpi/${COMPILER}/${MPI}"
 RUN --mount=type=tmpfs,target=/tmp \
     --mount=type=tmpfs,target=/var/log \
     --mount=type=bind,from=source-data,source=libraries,target=/mnt/src/libraries,ro \
