@@ -1,6 +1,9 @@
 #!/bin/sh
 
 export_environment_hpc() {
+    export LC_ALL="C.UTF-8"
+    export PMIX_MCA_psec="native"
+
     case "${MPI}" in
         intel-mpi)
             # No default tuning for Intel MPI. Nothing to do.
