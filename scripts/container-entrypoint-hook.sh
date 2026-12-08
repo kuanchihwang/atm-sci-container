@@ -1,7 +1,9 @@
 #!/bin/sh
 
 export_environment_hpc() {
+    # Only the C locale is available in the container.
     export LC_ALL="C.UTF-8"
+    # PMIx is built without munge in the container.
     export PMIX_MCA_psec="native"
 
     case "${MPI}" in
@@ -16,8 +18,8 @@ export_environment_hpc() {
             fi
             ;;
         open-mpi-*)
-            # Set the communication library to use for Open MPI. Default is UCX.
-            OMPI_COMM="${OMPI_COMM:-ucx}"
+            # Set the communication library for Open MPI. Default is to let Open MPI auto-detect.
+            OMPI_COMM="${OMPI_COMM:-}"
 
             case "${OMPI_COMM}" in
                 ofi)
@@ -67,7 +69,7 @@ export_environment_atm_sci() {
             export NETCDF="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4"
             export PIO="${LIBRARY_PREFIX_MPI_SPECIFIC}/pio"
 
-            # Auto-detect the number of physical cores for use with CESM through `ccs_config`.
+            # Auto-detect the number of physical cores for CESM through `ccs_config`.
             export CESM_NTASKS_PER_NODE="$(lscpu --online --parse="CORE,SOCKET" | grep -v "^#" | sort -u | wc -l)"
             ;;
         mpas)
