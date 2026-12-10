@@ -327,7 +327,9 @@ If the container is already started as a non-root user (e.g., in most Apptainer 
 
 ### Environment Configuration
 
-The container entrypoint sets `PATH`, `LD_LIBRARY_PATH`, `CMAKE_PREFIX_PATH`, and application-specific environment variables based on two sources: `CONTAINER_PRESET` and `CONTAINER_ENVIRONMENT`.
+The container entrypoint selects the communication library for Open MPI at run time. Set the `OMPI_COMM` environment variable to `ofi` for Libfabric, `ucx` for UCX with UCC, or leave it unset to let Open MPI auto-detect, but in which case your mileage may vary. For MPICH, Libfabric is selected at build time and cannot be changed.
+
+The container entrypoint also sets `PATH`, `LD_LIBRARY_PATH`, `CMAKE_PREFIX_PATH`, and application-specific environment variables based on two sources: `CONTAINER_PRESET` and `CONTAINER_ENVIRONMENT`.
 
 By default, `CONTAINER_PRESET` and `CONTAINER_ENVIRONMENT` are unset, yielding a clean environment.
 
