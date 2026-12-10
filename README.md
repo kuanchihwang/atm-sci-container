@@ -34,7 +34,7 @@ For an overview of why containers remain valuable even for HPC scenarios, see th
 ### CESM
 
 > [!NOTE]
-> In this walkthrough, we will configure [CAM-SIMA](https://github.com/ESCOMP/CAM-SIMA) with MPAS dynamical core, a global 480-km mesh, Kessler microphysics, and the moist baroclinic wave initial condition. CAM-SIMA is a component model of [CESM](https://github.com/ESCOMP/CESM). The model will be built and run with GNU compilers version 15 and MPICH version 5.
+> In this walkthrough, we will configure [CAM-SIMA](https://github.com/ESCOMP/CAM-SIMA) with MPAS dynamical core, a global 480-km mesh, Kessler microphysics, and the moist baroclinic wave analytic initial condition. CAM-SIMA is a component model of [CESM](https://github.com/ESCOMP/CESM). The model will be built and run with GNU compilers version 15 and MPICH version 5.
 
 Pull the appropriate container image and create a container from it:
 
@@ -81,8 +81,8 @@ cd ..
 ln -sv /usr/local/share/cesm-config/atm-sci-container CAM-SIMA/ccs_config/machines
 
 # Configure model.
-# Normally, `CESM_NTASKS_PER_NODE` is auto-detected at the container entrypoint.
-# For simplicity, we override it here.
+# Normally, `CESM_NTASKS_PER_NODE` is auto-detected to the number of physical cores at the container entrypoint.
+# We override it here for ease of demonstration.
 export CESM_NTASKS_PER_NODE="4"
 ./CAM-SIMA/cime/scripts/create_newcase \
     --machine atm-sci-container \
@@ -221,8 +221,8 @@ Prebuilt container images are available and can be pulled from:
 
 The container images are available in **2** variants:
 
-1. `hpc-container`: A **general-purpose** HPC container image suitable for parallel workloads (e.g., MPI, OpenMP). It includes everything listed in the "[Included Software Stack](#included-software-stack)" section, except for libraries that are commonly used by atmospheric models.
-2. `atm-sci-container`: A **specialized** HPC container image tailored for **atmospheric science applications**. Built upon `hpc-container`, it includes additional libraries that are commonly used by atmospheric models such as CESM, MPAS, and WRF.
+1. `hpc-container`: A **general-purpose** HPC container image suitable for parallel workloads (e.g., MPI, OpenMP, OpenACC). It includes everything listed in the "[Included Software Stack](#included-software-stack)" section, except for the extra libraries that are commonly used by atmospheric models.
+2. `atm-sci-container`: A **specialized** HPC container image tailored for **atmospheric science applications**. Built upon `hpc-container`, it includes the extra libraries that are commonly used by atmospheric models such as CESM, MPAS, and WRF.
 
 Both variants are tagged in the `${VERSION}_${COMPILER}_${MPI}_${GPU}` format, where:
 
@@ -264,15 +264,19 @@ apptainer run \
 A custom command, along with any arguments, can be supplied for execution instead of the default shell:
 
 ```shell
+# Print the GNU C compiler version in the container.
 docker container run --rm \
     "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5_none" \
     gcc --version
+# Print the GNU C++ compiler version in the container.
 docker container run --rm \
     "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5_none" \
     g++ --version
+# Print the GNU Fortran compiler version in the container.
 docker container run --rm \
     "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5_none" \
     gfortran --version
+# Print the Open MPI version in the container.
 docker container run --rm \
     "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5_none" \
     mpirun --version
@@ -325,7 +329,7 @@ If the container is already started as a non-root user (e.g., in most Apptainer 
 
 The container entrypoint sets `PATH`, `LD_LIBRARY_PATH`, `CMAKE_PREFIX_PATH`, and application-specific environment variables based on two sources: `CONTAINER_PRESET` and `CONTAINER_ENVIRONMENT`.
 
-By default, `CONTAINER_PRESET` and `CONTAINER_ENVIRONMENT` are not set, yielding a clean environment.
+By default, `CONTAINER_PRESET` and `CONTAINER_ENVIRONMENT` are unset, yielding a clean environment.
 
 > [!IMPORTANT]
 > Presets and environment components are configured at run time by the container entrypoint hook at `/usr/local/bin/container-entrypoint-hook.sh`. They have no effect in `hpc-container`, where compiler toolchain and MPI library paths are already configured at build time.
@@ -353,7 +357,7 @@ docker container run -it --rm \
 
 #### Environment Components
 
-Individual libraries can be loaded directly without a preset by setting `CONTAINER_ENVIRONMENT` to a `+`-delimited list of environment components. When both `CONTAINER_PRESET` and `CONTAINER_ENVIRONMENT` are set, the environment components in `CONTAINER_PRESET` are loaded first, followed by those in `CONTAINER_ENVIRONMENT`.
+Individual library can be loaded directly without a preset by setting `CONTAINER_ENVIRONMENT` to a `+`-delimited list of environment components. When both `CONTAINER_PRESET` and `CONTAINER_ENVIRONMENT` are set, the environment components in `CONTAINER_PRESET` are loaded first, followed by those in `CONTAINER_ENVIRONMENT`.
 
 | Environment Component | Libraries Loaded | Variables Exported |
 | --- | --- | --- |
@@ -392,7 +396,7 @@ docker container run -it --rm \
 
 Running a containerized MPI application on a single node should work out of the box.
 
-For running across multiple nodes, the containerized MPI libraries need to be compatible with the counterparts on the host. At least one process management interface (e.g., PMI1, PMI2, PMIx) also needs to match on both sides. If HPC network interconnects are available, in order to make use of them, the containerized user-space driver components additionally need to be compatible with the kernel-space counterparts on the host.
+For running across multiple nodes, the containerized MPI library needs to be compatible with the counterpart on the host. At least one process management interface (e.g., PMI1, PMI2, PMIx) also needs to match on both sides. If HPC network interconnects are available, in order to make use of them, the containerized user-space driver components additionally need to be compatible with the kernel-space counterparts on the host.
 
 In general, the host MPI launcher (e.g., `mpiexec`, `mpirun`, `srun`) invokes the container on each node via `apptainer exec`, which in turn executes the MPI application inside the container:
 
@@ -435,7 +439,7 @@ Refer to the "Hybrid model" section of the [Apptainer documentation](https://app
 * Communication Libraries
   * UCC 1.9.0
   * UCX 1.22.0
-  * libfabric 2.7.0
+  * Libfabric 2.7.0
 * Compilers
   * GNU Compiler Collection 11 (C, C++, Fortran)
   * GNU Compiler Collection 12 (C, C++, Fortran)
@@ -509,7 +513,7 @@ The following high-speed and low-latency transports are supported by the contain
 
 Please refer to the vendor documentation for the exact list of supported hardware.
 
-Shout out to the [Guix HPC](https://hpc.guix.info) project for the [discovery](https://hpc.guix.info/blog/2024/11/targeting-the-crayhpe-slingshot-interconnect) of how to build libfabric with support for HPE Slingshot 11 NIC.
+Shout out to the [Guix HPC](https://hpc.guix.info) project for the [discovery](https://hpc.guix.info/blog/2024/11/targeting-the-crayhpe-slingshot-interconnect) of how to build Libfabric with support for HPE Slingshot 11 NIC.
 
 ## Building from Source
 
