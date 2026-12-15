@@ -259,7 +259,7 @@ apptainer run \
 ```
 
 > [!IMPORTANT]
-> With Apptainer, use `apptainer run` instead of `apptainer shell` to ensure that the container entrypoint executes. Both `apptainer shell` and `apptainer exec` bypass the container entrypoint, so the aforementioned startup tasks like [environment setup](#environment-configuration) will not be applied. In either case, you can still manually execute `container-entrypoint.sh`.
+> With Apptainer, use `apptainer run` instead of `apptainer shell` to ensure that the container entrypoint runs. Both `apptainer shell` and `apptainer exec` bypass the container entrypoint, so the aforementioned startup tasks like [environment setup](#environment-configuration) will not be applied. In either case, you can still manually run `container-entrypoint.sh`.
 
 A custom command, along with any arguments, can be supplied for execution instead of the default shell:
 
@@ -398,20 +398,31 @@ docker container run -it --rm \
 
 Running a containerized MPI application on a single node should work out of the box.
 
-For running across multiple nodes, the containerized MPI library needs to be compatible with the counterpart on the host. At least one process management interface (e.g., PMI1, PMI2, PMIx) also needs to match on both sides. If HPC network interconnects are available, in order to make use of them, the containerized user-space driver components additionally need to be compatible with the kernel-space counterparts on the host.
+For running across multiple nodes, the containerized MPI library needs to be compatible with the counterpart on the host. At least one Process Management Interface (e.g., PMI-1, PMI-2, PMIx) also needs to agree on both sides. If HPC network interconnects are available, in order to make use of them, the containerized user-space driver components additionally need to be compatible with the kernel-space counterparts on the host.
 
-In general, the host MPI launcher (e.g., `mpiexec`, `mpirun`, `srun`) invokes the container on each node via `apptainer exec`, which in turn executes the MPI application inside the container:
+With Apptainer, if all of the above conditions are met, running a containerized MPI application across multiple nodes is as easy as:
 
 ```shell
-mpirun -n 4 apptainer exec \
+mpirun -n <N> apptainer exec \
     "atm-sci-container@latest_gnu-15_open-mpi-5_none.sif" \
     /working/mpi-application
 ```
 
-Since `apptainer exec` bypasses the container entrypoint, `source` the container entrypoint hook to set up the environment before executing the MPI application:
+Note that `mpirun` comes **before** `apptainer exec`. Conceptually, the host MPI launcher starts<sup>[fork](https://man7.org/linux/man-pages/man2/fork.2.html)+[execve](https://man7.org/linux/man-pages/man2/execve.2.html)</sup> Apptainer `N` times, once for each MPI rank, as if it were an ordinary MPI application. Each Apptainer process creates a container that runs<sup>[execve](https://man7.org/linux/man-pages/man2/execve.2.html)</sup> one rank of the containerized MPI application. The containerized MPI library then contacts the host process management daemon to obtain its rank and discover the other ranks. Behind the scenes:
+
+1. The resource manager (e.g., PBS, Slurm) allocates nodes for a batch job. A job script or a user starts<sup>[fork](https://man7.org/linux/man-pages/man2/fork.2.html)+[execve](https://man7.org/linux/man-pages/man2/execve.2.html)</sup> the host MPI launcher (e.g., `mpiexec`, `mpirun`, `srun`). The launcher reads the allocation (e.g., `PBS_NODEFILE` in PBS, `SLURM_JOB_NODELIST` in Slurm) to determine where to place the MPI ranks.
+2. On each node, the launcher starts<sup>[fork](https://man7.org/linux/man-pages/man2/fork.2.html)+[execve](https://man7.org/linux/man-pages/man2/execve.2.html)</sup> a host process management daemon (e.g., `hydra_pmi_proxy` in MPICH, `orted` or `prted` in Open MPI, `slurmstepd` in Slurm) either over plain SSH or through the resource manager (e.g., `pbs_mom` in PBS, `slurmd` in Slurm). The daemon acts as a PMI server for the ranks on its node.
+3. For each rank on the same node, the daemon sets up a PMI context and starts<sup>[fork](https://man7.org/linux/man-pages/man2/fork.2.html)+[execve](https://man7.org/linux/man-pages/man2/execve.2.html)</sup> Apptainer. The PMI context holds information such as the rank identifier and how to reach the daemon (e.g., an open file descriptor, a local network address).
+4. Apptainer creates a container and runs<sup>[execve](https://man7.org/linux/man-pages/man2/execve.2.html)</sup> the containerized MPI application. By default, Apptainer does not isolate IPC, PID, or network namespaces. It also preserves a subset of host environment variables and paths. Consequently, the PMI context is able to pass through the container intact.
+5. From within the container, the [dynamic linker](https://man7.org/linux/man-pages/man8/ld.so.8.html) loads the shared libraries, including the MPI library and its PMI client, for the application.
+6. When the application initializes MPI, the PMI client on each rank uses the PMI context to contact the daemon on the same node.
+7. Each rank reports its own network address through PMI. The daemons exchange the addresses and distribute them to the ranks.
+8. The ranks can now communicate directly with each other over the supported transports.
+
+Since `apptainer exec` bypasses the container entrypoint, `source` the container entrypoint hook to set up the environment before running a containerized MPI application:
 
 ```shell
-mpirun -n 4 apptainer exec \
+mpirun -n <N> apptainer exec \
     --env "CONTAINER_PRESET=cesm" \
     "atm-sci-container@latest_gnu-15_open-mpi-5_none.sif" \
     bash -c 'source /usr/local/bin/container-entrypoint-hook.sh && exec /working/mpi-application'
