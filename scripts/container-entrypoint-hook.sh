@@ -18,6 +18,12 @@ export_environment_hpc() {
             fi
             ;;
         open-mpi-*)
+            # Disable GPU support for Open MPI to make it work on CPU-only systems by default.
+            # Override this by setting `OMPI_MCA_accelerator=cuda|rocm`.
+            if [ "${GPU}" != "none" ]; then
+                export OMPI_MCA_accelerator="${OMPI_MCA_accelerator:-null}"
+            fi
+
             # Set the communication library for Open MPI. Default is to let Open MPI auto-detect.
             OMPI_COMM="${OMPI_COMM:-}"
 
