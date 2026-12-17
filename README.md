@@ -22,11 +22,11 @@
 
 **High-performance computing (HPC) containers** for parallel workloads (e.g., MPI, OpenMP, OpenACC), delivering portability, reproducibility, and optimal single-/multi-node performance out of the box. Now with support for GPUs!
 
-For an overview of why containers remain valuable even for HPC scenarios, see the [Apptainer introduction](https://apptainer.org/docs/user/latest/introduction.html).
+For an overview of why containers remain valuable even in HPC scenarios, see the [Apptainer introduction](https://apptainer.org/docs/user/latest/introduction.html).
 
 ## Prerequisites
 
-* A computer running an **x86-64 Linux system**, preferably on bare metal. Virtualization should also be fine, but usually incurs significant performance overhead. The supported system architecture is constrained by the included device drivers, not by this project.
+* A computer running an **x86-64 Linux system**, preferably on bare metal. Virtualization should also be fine, but it usually incurs significant performance overhead. The supported system architecture is constrained by the included device drivers, not by this project.
 * A **container runtime**: [Docker](https://docs.docker.com/engine/install), [Podman](https://podman.io/docs/installation), or [Apptainer](https://apptainer.org/get-started).
 
 ## Quick Start
@@ -148,7 +148,7 @@ git clone --branch master --depth 1 "https://github.com/MPAS-Dev/MPAS-Model.git"
 cd MPAS-Model
 make intel CORE="init_atmosphere"
 make intel CORE="atmosphere"
-# You should find that model executables such as `init_atmosphere_model`, `atmosphere_model`, etc. have been generated.
+# You should find that model executables such as `init_atmosphere_model` and `atmosphere_model` have been generated.
 ls -l
 ```
 
@@ -187,20 +187,20 @@ cd ..
 
 # Build WRF.
 cd WRF
-# When asked about the build configuration, be sure to choose the one similar to "... Intel (ifx/icx) ...".
+# When asked about the build configuration, be sure to choose an option similar to "... Intel (ifx/icx) ...".
 # For others, feel free to choose whatever you would like.
 ./configure_new
 ./compile_new
-# You should find that model executables such as `real`, `wrf`, etc. have been generated.
+# You should find that model executables such as `real` and `wrf` have been generated.
 ls -l install/bin
 
 # Build WPS.
 cd ../WPS
-# When asked about the build configuration, be sure to choose the one similar to "... Intel (ifx/icx) ...".
+# When asked about the build configuration, be sure to choose an option similar to "... Intel (ifx/icx) ...".
 # For others, feel free to choose whatever you would like.
 ./configure_new
 ./compile_new
-# You should find that model executables such as `geogrid`, `ungrib`, `metgrid`, etc. have been generated.
+# You should find that model executables such as `geogrid`, `ungrib`, and `metgrid` have been generated.
 ls -l install/bin
 ```
 
@@ -237,7 +237,7 @@ For each variant and `${VERSION}`, there are currently [**30 combinations**](./.
 
 ### Running a Container
 
-The container uses `/usr/local/bin/container-entrypoint.sh` as its default [entrypoint](https://docs.docker.com/reference/dockerfile/#entrypoint) and `/bin/bash` as its default [command](https://docs.docker.com/reference/dockerfile/#cmd). At startup, the entrypoint handles [user creation](#user-configuration), [environment setup](#environment-configuration), privilege dropping from `root` through [`setpriv`](https://man7.org/linux/man-pages/man1/setpriv.1.html), and [execution](https://man7.org/linux/man-pages/man2/execve.2.html) of the given command for better security. The container provides `/working` as its default world-writable [working directory](https://docs.docker.com/reference/dockerfile/#workdir).
+The container uses `/usr/local/bin/container-entrypoint.sh` as its default [entrypoint](https://docs.docker.com/reference/dockerfile/#entrypoint) and `/bin/bash` as its default [command](https://docs.docker.com/reference/dockerfile/#cmd). At startup, the entrypoint handles [user creation](#user-configuration), [environment setup](#environment-configuration), privilege dropping from `root` through [`setpriv`](https://man7.org/linux/man-pages/man1/setpriv.1.html) for better security, and [execution](https://man7.org/linux/man-pages/man2/execve.2.html) of the given command. The container provides `/working` as its default world-writable [working directory](https://docs.docker.com/reference/dockerfile/#workdir).
 
 To start an interactive shell session:
 
@@ -259,7 +259,7 @@ apptainer run \
 ```
 
 > [!IMPORTANT]
-> With Apptainer, use `apptainer run` instead of `apptainer shell` to ensure that the container entrypoint runs. Both `apptainer shell` and `apptainer exec` bypass the container entrypoint, so the aforementioned startup tasks like [environment setup](#environment-configuration) will not be applied. In either case, you can still manually run `container-entrypoint.sh`.
+> With Apptainer, use `apptainer run` instead of `apptainer shell` to ensure that the container entrypoint runs. Both `apptainer shell` and `apptainer exec` bypass the container entrypoint, so the aforementioned startup tasks like [environment setup](#environment-configuration) will not be performed. In either case, you can still manually run `container-entrypoint.sh`.
 
 A custom command, along with any arguments, can be supplied for execution instead of the default shell:
 
@@ -282,24 +282,24 @@ docker container run --rm \
     mpirun --version
 ```
 
-For HPC scenarios, some run options are frequently used:
+The following run options are frequently used in HPC scenarios:
 
 > [!IMPORTANT]
 > If you use Apptainer, the recommended container runtime for HPC scenarios, you likely do not need to specify any of these options.
 
 * [`--mount`](https://docs.docker.com/reference/cli/docker/container/run/#mount), [`--volume`](https://docs.docker.com/reference/cli/docker/container/run/#volume) ([`-v`](https://docs.docker.com/reference/cli/docker/container/run/#volume))
 
-Mount a [host path](https://docs.docker.com/engine/storage/bind-mounts) or a [volume](https://docs.docker.com/engine/storage/volumes) into a container. For example, in the [Quick Start](#quick-start) section, all walkthroughs begin by spinning up a container with `--volume "working:/working"`, which mounts a volume named `working` at `/working`.
+Mount a [host path](https://docs.docker.com/engine/storage/bind-mounts) or a [volume](https://docs.docker.com/engine/storage/volumes) into a container. For example, in the "[Quick Start](#quick-start)" section, all walkthroughs begin by spinning up a container with `--volume "working:/working"`, which mounts a volume named `working` at `/working`.
 
 If your application performs heavy I/O operations, it is recommended to specify this option. Storing data in the writable [container layer](https://docs.docker.com/engine/storage/drivers) usually incurs significant performance overhead.
 
 * [`--ipc=host`](https://docs.docker.com/reference/cli/docker/container/run/#ipc), [`--pid=host`](https://docs.docker.com/reference/cli/docker/container/run/#pid), [`--network=host`](https://docs.docker.com/reference/cli/docker/container/run/#network)
 
-Disable namespace separation for IPC, PID, and network for improved intra-node communication performance by leveraging available Linux kernel features. In typical HPC environments, container runtimes are rootless. Specifying these options therefore does not degrade security.
+Disable IPC, PID, and network namespace separation for improved intra-node communication performance by leveraging available Linux kernel features. In typical HPC environments, container runtimes are rootless. Specifying these options, therefore, does not degrade security.
 
 * [`--privileged`](https://docs.docker.com/reference/cli/docker/container/run/#privileged)
 
-Grant extended privileges to a container (e.g., access to all host devices) for improved inter-node communication performance by leveraging available HPC network interconnects. In typical HPC environments, container runtimes are rootless. Specifying this option therefore does not degrade security.
+Grant extended privileges to a container (e.g., access to all host devices) for improved inter-node communication performance by leveraging available HPC network interconnects. In typical HPC environments, container runtimes are rootless. Specifying this option, therefore, does not degrade security.
 
 For other run options, refer to the documentation of each container runtime (e.g., [Docker](https://docs.docker.com/reference/cli/docker/container/run), [Podman](https://docs.podman.io/en/latest/markdown/podman-run.1.html), [Apptainer](https://apptainer.org/docs/user/latest/cli/apptainer_run.html)).
 
@@ -309,7 +309,7 @@ By default, the container entrypoint creates and switches to a non-root user nam
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `CONTAINER_USER` | `alice` | Name of the non-root user to create and switch to. If this user already exists in the container, it is reused and `CONTAINER_UID`/`CONTAINER_GID` are ignored. |
+| `CONTAINER_USER` | `alice` | Name of the non-root user to create and switch to. If this user already exists in the container, it is reused, and `CONTAINER_UID`/`CONTAINER_GID` are ignored. |
 | `CONTAINER_UID` | `1865` | UID of the non-root user to create. |
 | `CONTAINER_GID` | Same as `CONTAINER_UID` | GID of the non-root user to create. |
 
@@ -323,11 +323,11 @@ docker container run -it --rm \
     "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5_none"
 ```
 
-If the container is already started as a non-root user (e.g., in most Apptainer environments), the user creation is skipped entirely.
+If the container is already started as a non-root user (e.g., in most Apptainer environments), user creation is skipped entirely.
 
 ### Environment Configuration
 
-The container entrypoint selects the communication library for Open MPI at run time. Set the `OMPI_COMM` environment variable to `ofi` for Libfabric, `ucx` for UCX with UCC, or leave it unset to let Open MPI auto-detect, but in which case your mileage may vary. For MPICH, Libfabric is selected at build time and cannot be changed.
+The container entrypoint selects the communication library for Open MPI at run time. Set the `OMPI_COMM` environment variable to `ofi` for Libfabric, `ucx` for UCX with UCC, or leave it unset to let Open MPI auto-detect, in which case your mileage may vary. For MPICH, Libfabric is selected at build time and cannot be changed.
 
 The container entrypoint also sets `PATH`, `LD_LIBRARY_PATH`, `CMAKE_PREFIX_PATH`, and application-specific environment variables based on two sources: `CONTAINER_PRESET` and `CONTAINER_ENVIRONMENT`.
 
@@ -343,7 +343,7 @@ A preset is a named shortcut that loads a well-known combination of environment 
 > [!IMPORTANT]
 > Only one preset can be specified at a time.
 
-| Preset | Environment Components Loaded | Variables Exported |
+| Preset | Environment Components Loaded | Additional Variables Exported |
 | --- | --- | --- |
 | `cesm` | `base+pnetcdf3+phdf5+pnetcdf4+pio+cprnc+lapack+esmf` | `PNETCDF`, `NETCDF`, `PIO`, `CESM_NTASKS_PER_NODE` |
 | `mpas` | `base+pnetcdf3+phdf5+pnetcdf4+pio` | `PNETCDF`, `NETCDF`, `PIO` |
@@ -359,7 +359,7 @@ docker container run -it --rm \
 
 #### Environment Components
 
-Individual library can be loaded directly without a preset by setting `CONTAINER_ENVIRONMENT` to a `+`-delimited list of environment components. When both `CONTAINER_PRESET` and `CONTAINER_ENVIRONMENT` are set, the environment components in `CONTAINER_PRESET` are loaded first, followed by those in `CONTAINER_ENVIRONMENT`.
+Individual libraries can be loaded directly without a preset by setting `CONTAINER_ENVIRONMENT` to a `+`-delimited list of environment components. When both `CONTAINER_PRESET` and `CONTAINER_ENVIRONMENT` are set, the environment components in `CONTAINER_PRESET` are loaded first, followed by those in `CONTAINER_ENVIRONMENT`.
 
 | Environment Component | Libraries Loaded | Variables Exported |
 | --- | --- | --- |
@@ -507,7 +507,7 @@ The user-space components for the following device drivers are included in the c
 * Intel Ethernet Fabric Suite 12.1.0.1.6
 * NVIDIA DOCA 3.2.3
 
-They provide hardware enablement for their respective HPC network interconnects, described in the "[Supported Transports](#supported-transports)" section.
+They provide hardware enablement for their respective HPC network interconnects, as described in the "[Supported Transports](#supported-transports)" section.
 
 ## Supported Transports
 
@@ -526,11 +526,11 @@ The following high-speed and low-latency transports are supported by the contain
 
 Please refer to the vendor documentation for the exact list of supported hardware.
 
-Shout out to the [Guix HPC](https://hpc.guix.info) project for the [discovery](https://hpc.guix.info/blog/2024/11/targeting-the-crayhpe-slingshot-interconnect) of how to build Libfabric with support for HPE Slingshot 11 NIC.
+Shout-out to the [Guix HPC](https://hpc.guix.info) project for [discovering](https://hpc.guix.info/blog/2024/11/targeting-the-crayhpe-slingshot-interconnect) how to build Libfabric with support for HPE Slingshot 11 NICs.
 
 ## Building from Source
 
-To build the container images from source, use the `Containerfile` directly or the `Makefile` for convenience. You must be running an x86-64 Linux system with either `docker` or `podman` installed. If both are available, `docker` takes precedence. The supported system architecture is constrained by the included device drivers, not by this project.
+To build the container images from source, use either the `Containerfile` directly or the `Makefile` for convenience. You must be running an x86-64 Linux system with either `docker` or `podman` installed. If both are available, `docker` takes precedence. The supported system architecture is constrained by the included device drivers, not by this project.
 
 1. Pull the base and data container images.
 
@@ -538,7 +538,7 @@ To build the container images from source, use the `Containerfile` directly or t
     make stage
     ```
 
-2. Build container images by specifying the desired combination of `VERSION`, `COMPILER`, `MPI`, and `GPU`, one at a time. Refer to the "[Container Image Variants and Tags](#container-image-variants-and-tags)" section for details. The `build-hpc` target builds the `hpc-container` variant, the `build-atm-sci` target builds the `atm-sci-container` variant, and the `build` target builds both.
+2. Build the container images by specifying the desired combination of `VERSION`, `COMPILER`, `MPI`, and `GPU`, one at a time. Refer to the "[Container Image Variants and Tags](#container-image-variants-and-tags)" section for details. The `build-hpc` target builds the `hpc-container` variant, the `build-atm-sci` target builds the `atm-sci-container` variant, and the `build` target builds both.
 
     ```shell
     make build [VERSION=...] [COMPILER=...] [MPI=...] [GPU=...]
