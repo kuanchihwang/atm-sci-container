@@ -1,9 +1,10 @@
 #!/bin/sh
-set -euo pipefail
+set -eu
+[ -n "${BASH_VERSION:-}" ] && set -o pipefail
 
 SCRIPTS_PATH="$(dirname "$(realpath "${0}")")"
 PATCHES_PATH="$(dirname "${SCRIPTS_PATH}")/patches"
-LIBRARIES_PATH="$(dirname "${SCRIPTS_PATH}")/libraries"
+LIBRARIES_PATH="$(dirname "${SCRIPTS_PATH}")/src/libraries"
 
 . "${SCRIPTS_PATH}/utility-functions.sh"
 
@@ -18,8 +19,8 @@ fi
 COMPILER="${1}"
 MPI="${2}"
 
-LIBRARIES_PREFIX_COMPILER_SPECIFIC="${LIBRARIES_PREFIX_COMPILER_SPECIFIC:-/opt/hpc/compiler/${COMPILER}}"
-LIBRARIES_PREFIX_MPI_SPECIFIC="${LIBRARIES_PREFIX_MPI_SPECIFIC:-/opt/hpc/mpi/${COMPILER}/${MPI}}"
+LIBRARY_PREFIX_COMPILER_SPECIFIC="${LIBRARY_PREFIX_COMPILER_SPECIFIC:-/opt/hpc/compiler/${COMPILER}}"
+LIBRARY_PREFIX_MPI_SPECIFIC="${LIBRARY_PREFIX_MPI_SPECIFIC:-/opt/hpc/mpi/${COMPILER}/${MPI}}"
 
 HAVE_EXTERNAL_LIBAEC="${HAVE_EXTERNAL_LIBAEC:-false}"
 HAVE_EXTERNAL_ZLIB="${HAVE_EXTERNAL_ZLIB:-false}"
@@ -37,24 +38,23 @@ compile_and_install_libaec() {
             return 0
             ;;
         false)
-            :
             ;;
         *)
             return 1
             ;;
     esac
 
-    LIBAEC_PREFIX="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base"
+    LIBAEC_PREFIX="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base"
 
     if get_milestone libaec; then
         return 0
     fi
 
     echo ">>>>> Preparing libaec"
-    if [ ! -d libaec-1.1.7 ]; then
-        extract_archive "${LIBRARIES_PATH}/libaec-1.1.7.tar.gz"
+    if [ ! -d libaec-1.1.8 ]; then
+        extract_archive "${LIBRARIES_PATH}/libaec-1.1.8.tar.gz"
     fi
-    stage_build_directory libaec-1.1.7
+    stage_build_directory libaec-1.1.8
 
     echo ">>>>> Configuring libaec"
     ../source/configure --help
@@ -70,7 +70,7 @@ compile_and_install_libaec() {
     make_install
 
     echo ">>>>> libaec - OK"
-    popd
+    cd -
 
     set_milestone libaec
 }
@@ -83,14 +83,13 @@ compile_and_install_zlib() {
             return 0
             ;;
         false)
-            :
             ;;
         *)
             return 1
             ;;
     esac
 
-    ZLIB_PREFIX="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base"
+    ZLIB_PREFIX="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base"
 
     if get_milestone zlib; then
         return 0
@@ -114,6 +113,10 @@ compile_and_install_zlib() {
             SELECTED_ZLIB_CFLAGS="${SELECTED_CFLAGS} -no-intel-lib"
             SELECTED_ZLIB_CXXFLAGS="${SELECTED_CXXFLAGS} -no-intel-lib"
             ;;
+        nvidia-*)
+            SELECTED_ZLIB_CFLAGS="${SELECTED_CFLAGS}"
+            SELECTED_ZLIB_CXXFLAGS="${SELECTED_CXXFLAGS}"
+            ;;
         *)
             return 1
             ;;
@@ -121,6 +124,7 @@ compile_and_install_zlib() {
     # There is no way to prevent zlib from building static libraries.
     CC="${SELECTED_CC}" CFLAGS="${SELECTED_ZLIB_CFLAGS}" \
     CXX="${SELECTED_CXX}" CXXFLAGS="${SELECTED_ZLIB_CXXFLAGS}" \
+    LDSHARED="${SELECTED_CC} -shared -Wl,-soname,libz.so.1,--version-script,$(realpath ../source)/zlib.map" \
     ../source/configure --shared --prefix="${ZLIB_PREFIX}"
 
     echo ">>>>> Compiling zlib"
@@ -135,7 +139,7 @@ compile_and_install_zlib() {
     unset SELECTED_ZLIB_CXXFLAGS
 
     echo ">>>>> zlib - OK"
-    popd
+    cd -
 
     set_milestone zlib
 }
@@ -148,14 +152,13 @@ compile_and_install_zstd() {
             return 0
             ;;
         false)
-            :
             ;;
         *)
             return 1
             ;;
     esac
 
-    ZSTD_PREFIX="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base"
+    ZSTD_PREFIX="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base"
 
     if get_milestone zstd; then
         return 0
@@ -164,7 +167,7 @@ compile_and_install_zstd() {
     echo ">>>>> Preparing zstd"
     rm -fr zstd-1.5.7
     extract_archive "${LIBRARIES_PATH}/zstd-1.5.7.tar.gz"
-    pushd zstd-1.5.7
+    cd zstd-1.5.7
 
     echo ">>>>> Configuring zstd"
     # Massage input for zstd.
@@ -176,6 +179,10 @@ compile_and_install_zstd() {
         intel-*)
             SELECTED_ZSTD_CFLAGS="${SELECTED_CFLAGS} -no-intel-lib"
             SELECTED_ZSTD_CXXFLAGS="${SELECTED_CXXFLAGS} -no-intel-lib"
+            ;;
+        nvidia-*)
+            SELECTED_ZSTD_CFLAGS="${SELECTED_CFLAGS}"
+            SELECTED_ZSTD_CXXFLAGS="${SELECTED_CXXFLAGS}"
             ;;
         *)
             return 1
@@ -203,7 +210,7 @@ compile_and_install_zstd() {
     unset SELECTED_ZSTD_CXXFLAGS
 
     echo ">>>>> zstd - OK"
-    popd
+    cd -
 
     set_milestone zstd
 }
@@ -223,7 +230,7 @@ compile_and_install_libjpeg() {
     ../source/configure --help
     CC="${SELECTED_CC}" CFLAGS="${SELECTED_CFLAGS}" \
     CXX="${SELECTED_CXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
-    ../source/configure --disable-static --enable-shared --prefix="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base"
+    ../source/configure --disable-static --enable-shared --prefix="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base"
     patch_libtool_to_disable_rpath
 
     echo ">>>>> Compiling libjpeg"
@@ -233,7 +240,7 @@ compile_and_install_libjpeg() {
     make_install
 
     echo ">>>>> libjpeg - OK"
-    popd
+    cd -
 
     set_milestone libjpeg
 }
@@ -244,19 +251,38 @@ compile_and_install_jasper() {
     fi
 
     echo ">>>>> Preparing JasPer"
+    # JasPer is used by WPS. Cannot update to version 3.0.0 and beyond due to breaking API changes.
     if [ ! -d jasper-2.0.33 ]; then
         extract_archive "${LIBRARIES_PATH}/jasper-2.0.33.tar.gz"
     fi
     stage_build_directory jasper-2.0.33
 
     echo ">>>>> Configuring JasPer"
-    CC="${SELECTED_CC}" CFLAGS="${SELECTED_CFLAGS}" \
-    CXX="${SELECTED_CXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
+    # Massage input for JasPer.
+    case "${COMPILER}" in
+        gnu-*)
+            SELECTED_JASPER_CFLAGS="${SELECTED_CFLAGS}"
+            SELECTED_JASPER_CXXFLAGS="${SELECTED_CXXFLAGS}"
+            ;;
+        intel-*)
+            SELECTED_JASPER_CFLAGS="${SELECTED_CFLAGS}"
+            SELECTED_JASPER_CXXFLAGS="${SELECTED_CXXFLAGS}"
+            ;;
+        nvidia-*)
+            SELECTED_JASPER_CFLAGS="${SELECTED_CFLAGS} -noswitcherror"
+            SELECTED_JASPER_CXXFLAGS="${SELECTED_CXXFLAGS} -noswitcherror"
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+    CC="${SELECTED_CC}" CFLAGS="${SELECTED_JASPER_CFLAGS}" \
+    CXX="${SELECTED_CXX}" CXXFLAGS="${SELECTED_JASPER_CXXFLAGS}" \
     cmake \
         -D CMAKE_BUILD_TYPE="Release" \
         -D CMAKE_INSTALL_LIBDIR="lib" \
-        -D CMAKE_INSTALL_PREFIX="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base" \
-        -D CMAKE_PREFIX_PATH="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base" \
+        -D CMAKE_INSTALL_PREFIX="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base" \
+        -D CMAKE_PREFIX_PATH="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base" \
         -D CMAKE_SKIP_RPATH=TRUE \
         -D JAS_ENABLE_AUTOMATIC_DEPENDENCIES=FALSE \
         -D JAS_ENABLE_DOC=FALSE \
@@ -273,8 +299,11 @@ compile_and_install_jasper() {
     echo ">>>>> Installing JasPer"
     make_install
 
+    unset SELECTED_JASPER_CFLAGS
+    unset SELECTED_JASPER_CXXFLAGS
+
     echo ">>>>> JasPer - OK"
-    popd
+    cd -
 
     set_milestone jasper
 }
@@ -285,10 +314,10 @@ compile_and_install_libpng() {
     fi
 
     echo ">>>>> Preparing libpng"
-    if [ ! -d libpng-1.6.58 ]; then
-        extract_archive "${LIBRARIES_PATH}/libpng-1.6.58.tar.gz"
+    if [ ! -d libpng-1.6.59 ]; then
+        extract_archive "${LIBRARIES_PATH}/libpng-1.6.59.tar.gz"
     fi
-    stage_build_directory libpng-1.6.58
+    stage_build_directory libpng-1.6.59
 
     echo ">>>>> Configuring libpng"
     ../source/configure --help
@@ -296,7 +325,7 @@ compile_and_install_libpng() {
     CXX="${SELECTED_CXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
     CPPFLAGS="-I${ZLIB_PREFIX}/include" \
     LDFLAGS="-L${ZLIB_PREFIX}/lib" \
-    ../source/configure --disable-static --enable-shared --prefix="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base" \
+    ../source/configure --disable-static --enable-shared --prefix="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base" \
         --disable-tests \
         --enable-hardware-optimizations \
         --enable-tools
@@ -309,7 +338,7 @@ compile_and_install_libpng() {
     make_install
 
     echo ">>>>> libpng - OK"
-    popd
+    cd -
 
     set_milestone libpng
 }
@@ -330,11 +359,11 @@ compile_and_install_hdf5() {
 
     echo ">>>>> Configuring HDF5 (Serial)"
     ../source/configure --help
-    prepend_ld_library_path "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib"
+    prepend_ld_library_path "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base/lib"
     CC="${SELECTED_CC}" CFLAGS="${SELECTED_CFLAGS}" \
     CXX="${SELECTED_CXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
     FC="${SELECTED_FC}" FCFLAGS="${SELECTED_FCFLAGS}" \
-    ../source/configure --disable-static --enable-shared --prefix="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/hdf5" \
+    ../source/configure --disable-static --enable-shared --prefix="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/hdf5" \
         --disable-cxx \
         --disable-doxygen \
         --disable-java \
@@ -359,17 +388,17 @@ compile_and_install_hdf5() {
     restore_ld_library_path
 
     echo ">>>>> HDF5 (Serial) - OK"
-    popd
+    cd -
 
     echo ">>>>> Preparing HDF5 (Parallel)"
     stage_build_directory hdf5-1.14.6 hdf5-1.14.6-parallel
 
     echo ">>>>> Configuring HDF5 (Parallel)"
-    prepend_ld_library_path "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib"
+    prepend_ld_library_path "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base/lib"
     CC="${SELECTED_MPICC}" CFLAGS="${SELECTED_CFLAGS}" \
     CXX="${SELECTED_MPICXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
     FC="${SELECTED_MPIFC}" FCFLAGS="${SELECTED_FCFLAGS}" \
-    ../source/configure --disable-static --enable-shared --prefix="${LIBRARIES_PREFIX_MPI_SPECIFIC}/phdf5" \
+    ../source/configure --disable-static --enable-shared --prefix="${LIBRARY_PREFIX_MPI_SPECIFIC}/phdf5" \
         --disable-cxx \
         --disable-doxygen \
         --disable-java \
@@ -394,7 +423,7 @@ compile_and_install_hdf5() {
     restore_ld_library_path
 
     echo ">>>>> HDF5 (Parallel) - OK"
-    popd
+    cd -
 
     set_milestone hdf5
 }
@@ -416,7 +445,7 @@ compile_and_install_pnetcdf() {
     CXX="${SELECTED_MPICXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
     F77="${SELECTED_MPIFC}" FFLAGS="${SELECTED_FCFLAGS}" \
     FC="${SELECTED_MPIFC}" FCFLAGS="${SELECTED_FCFLAGS}" \
-    ../source/configure --disable-static --enable-shared --prefix="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3" \
+    ../source/configure --disable-static --enable-shared --prefix="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3" \
         --disable-cxx \
         --disable-debug \
         --disable-doxygen \
@@ -430,7 +459,7 @@ compile_and_install_pnetcdf() {
     make_install
 
     echo ">>>>> NetCDF (C, Fortran, 3, Parallel) - OK"
-    popd
+    cd -
 
     set_milestone pnetcdf
 }
@@ -448,12 +477,12 @@ compile_and_install_netcdf_c() {
 
     echo ">>>>> Configuring NetCDF (C, 3, Serial)"
     ../source/configure --help
-    prepend_ld_library_path "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib"
+    prepend_ld_library_path "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base/lib"
     CC="${SELECTED_CC}" CFLAGS="${SELECTED_CFLAGS}" \
     CXX="${SELECTED_CXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
-    CPPFLAGS="-I${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/include" \
-    LDFLAGS="-L${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib" \
-    ../source/configure --disable-static --enable-shared --prefix="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/netcdf3" \
+    CPPFLAGS="${EXTERNAL_CPPFLAGS}" \
+    LDFLAGS="${EXTERNAL_LDFLAGS}" \
+    ../source/configure --disable-static --enable-shared --prefix="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/netcdf3" \
         --disable-benchmarks \
         --disable-curl \
         --disable-dap \
@@ -468,7 +497,7 @@ compile_and_install_netcdf_c() {
         --disable-parallel4 \
         --disable-pnetcdf \
         --enable-utilities \
-        --with-plugin-dir="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/netcdf3/lib/plugin"
+        --with-plugin-dir="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/netcdf3/lib/plugin"
     patch_libtool_to_disable_rpath
 
     echo ">>>>> Compiling NetCDF (C, 3, Serial)"
@@ -480,18 +509,18 @@ compile_and_install_netcdf_c() {
     restore_ld_library_path
 
     echo ">>>>> NetCDF (C, 3, Serial) - OK"
-    popd
+    cd -
 
     echo ">>>>> Preparing NetCDF (C, 4, Serial)"
     stage_build_directory netcdf-c-4.9.3 netcdf-c-4.9.3-4-serial
 
     echo ">>>>> Configuring NetCDF (C, 4, Serial)"
-    prepend_ld_library_path "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/hdf5/lib:${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib"
+    prepend_ld_library_path "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/hdf5/lib:${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base/lib"
     CC="${SELECTED_CC}" CFLAGS="${SELECTED_CFLAGS}" \
     CXX="${SELECTED_CXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
-    CPPFLAGS="-I${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/hdf5/include -I${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/include" \
-    LDFLAGS="-L${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/hdf5/lib -L${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib" \
-    ../source/configure --disable-static --enable-shared --prefix="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/netcdf4" \
+    CPPFLAGS="-I${LIBRARY_PREFIX_COMPILER_SPECIFIC}/hdf5/include ${EXTERNAL_CPPFLAGS}" \
+    LDFLAGS="-L${LIBRARY_PREFIX_COMPILER_SPECIFIC}/hdf5/lib ${EXTERNAL_LDFLAGS}" \
+    ../source/configure --disable-static --enable-shared --prefix="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/netcdf4" \
         --disable-benchmarks \
         --disable-curl \
         --disable-dap \
@@ -506,7 +535,7 @@ compile_and_install_netcdf_c() {
         --disable-parallel4 \
         --disable-pnetcdf \
         --enable-utilities \
-        --with-plugin-dir="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/netcdf4/lib/plugin"
+        --with-plugin-dir="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/netcdf4/lib/plugin"
     patch_libtool_to_disable_rpath
 
     echo ">>>>> Compiling NetCDF (C, 4, Serial)"
@@ -518,18 +547,18 @@ compile_and_install_netcdf_c() {
     restore_ld_library_path
 
     echo ">>>>> NetCDF (C, 4, Serial) - OK"
-    popd
+    cd -
 
     echo ">>>>> Preparing NetCDF (C, 4, Parallel)"
     stage_build_directory netcdf-c-4.9.3 netcdf-c-4.9.3-4-parallel
 
     echo ">>>>> Configuring NetCDF (C, 4, Parallel)"
-    prepend_ld_library_path "${LIBRARIES_PREFIX_MPI_SPECIFIC}/phdf5/lib:${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib:${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib"
+    prepend_ld_library_path "${LIBRARY_PREFIX_MPI_SPECIFIC}/phdf5/lib:${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib:${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base/lib"
     CC="${SELECTED_MPICC}" CFLAGS="${SELECTED_CFLAGS}" \
     CXX="${SELECTED_MPICXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
-    CPPFLAGS="-I${LIBRARIES_PREFIX_MPI_SPECIFIC}/phdf5/include -I${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/include -I${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/include" \
-    LDFLAGS="-L${LIBRARIES_PREFIX_MPI_SPECIFIC}/phdf5/lib -L${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib -L${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib" \
-    ../source/configure --disable-static --enable-shared --prefix="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4" \
+    CPPFLAGS="-I${LIBRARY_PREFIX_MPI_SPECIFIC}/phdf5/include -I${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/include ${EXTERNAL_CPPFLAGS}" \
+    LDFLAGS="-L${LIBRARY_PREFIX_MPI_SPECIFIC}/phdf5/lib -L${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib ${EXTERNAL_LDFLAGS}" \
+    ../source/configure --disable-static --enable-shared --prefix="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4" \
         --disable-benchmarks \
         --disable-curl \
         --disable-dap \
@@ -544,7 +573,7 @@ compile_and_install_netcdf_c() {
         --enable-parallel4 \
         --enable-pnetcdf \
         --enable-utilities \
-        --with-plugin-dir="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib/plugin"
+        --with-plugin-dir="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib/plugin"
     patch_libtool_to_disable_rpath
 
     echo ">>>>> Compiling NetCDF (C, 4, Parallel)"
@@ -556,7 +585,7 @@ compile_and_install_netcdf_c() {
     restore_ld_library_path
 
     echo ">>>>> NetCDF (C, 4, Parallel) - OK"
-    popd
+    cd -
 
     set_milestone netcdf-c
 }
@@ -569,20 +598,21 @@ compile_and_install_netcdf_fortran() {
     echo ">>>>> Preparing NetCDF (Fortran, 3, Serial)"
     if [ ! -d netcdf-fortran-4.6.4 ]; then
         extract_archive "${LIBRARIES_PATH}/netcdf-fortran-4.6.4.tar.gz"
+        apply_patch_to_directory "${PATCHES_PATH}/netcdf-fortran-"*".patch" netcdf-fortran-4.6.4
     fi
     stage_build_directory netcdf-fortran-4.6.4 netcdf-fortran-4.6.4-3-serial
 
     echo ">>>>> Configuring NetCDF (Fortran, 3, Serial)"
     ../source/configure --help
-    prepend_ld_library_path "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/netcdf3/lib:${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib"
+    prepend_ld_library_path "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/netcdf3/lib:${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base/lib"
     CC="${SELECTED_CC}" CFLAGS="${SELECTED_CFLAGS}" \
     CXX="${SELECTED_CXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
     F77="${SELECTED_FC}" FFLAGS="${SELECTED_FCFLAGS}" \
     FC="${SELECTED_FC}" FCFLAGS="${SELECTED_FCFLAGS}" \
-    CPPFLAGS="-I${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/netcdf3/include -I${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/include" \
-    LDFLAGS="-L${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/netcdf3/lib -L${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib" \
-    HDF5_PLUGIN_PATH="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/netcdf3/lib/plugin" \
-    ../source/configure --disable-static --enable-shared --prefix="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/netcdf3" \
+    CPPFLAGS="-I${LIBRARY_PREFIX_COMPILER_SPECIFIC}/netcdf3/include ${EXTERNAL_CPPFLAGS}" \
+    LDFLAGS="-L${LIBRARY_PREFIX_COMPILER_SPECIFIC}/netcdf3/lib ${EXTERNAL_LDFLAGS}" \
+    HDF5_PLUGIN_PATH="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/netcdf3/lib/plugin" \
+    ../source/configure --disable-static --enable-shared --prefix="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/netcdf3" \
         --disable-benchmarks \
         --disable-doxygen
     patch_libtool_to_disable_rpath
@@ -596,21 +626,21 @@ compile_and_install_netcdf_fortran() {
     restore_ld_library_path
 
     echo ">>>>> NetCDF (Fortran, 3, Serial) - OK"
-    popd
+    cd -
 
     echo ">>>>> Preparing NetCDF (Fortran, 4, Serial)"
     stage_build_directory netcdf-fortran-4.6.4 netcdf-fortran-4.6.4-4-serial
 
     echo ">>>>> Configuring NetCDF (Fortran, 4, Serial)"
-    prepend_ld_library_path "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/netcdf4/lib:${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/hdf5/lib:${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib"
+    prepend_ld_library_path "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/netcdf4/lib:${LIBRARY_PREFIX_COMPILER_SPECIFIC}/hdf5/lib:${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base/lib"
     CC="${SELECTED_CC}" CFLAGS="${SELECTED_CFLAGS}" \
     CXX="${SELECTED_CXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
     F77="${SELECTED_FC}" FFLAGS="${SELECTED_FCFLAGS}" \
     FC="${SELECTED_FC}" FCFLAGS="${SELECTED_FCFLAGS}" \
-    CPPFLAGS="-I${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/netcdf4/include -I${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/hdf5/include -I${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/include" \
-    LDFLAGS="-L${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/netcdf4/lib -L${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/hdf5/lib -L${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib" \
-    HDF5_PLUGIN_PATH="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/netcdf4/lib/plugin" \
-    ../source/configure --disable-static --enable-shared --prefix="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/netcdf4" \
+    CPPFLAGS="-I${LIBRARY_PREFIX_COMPILER_SPECIFIC}/netcdf4/include -I${LIBRARY_PREFIX_COMPILER_SPECIFIC}/hdf5/include ${EXTERNAL_CPPFLAGS}" \
+    LDFLAGS="-L${LIBRARY_PREFIX_COMPILER_SPECIFIC}/netcdf4/lib -L${LIBRARY_PREFIX_COMPILER_SPECIFIC}/hdf5/lib ${EXTERNAL_LDFLAGS}" \
+    HDF5_PLUGIN_PATH="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/netcdf4/lib/plugin" \
+    ../source/configure --disable-static --enable-shared --prefix="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/netcdf4" \
         --disable-benchmarks \
         --disable-doxygen
     patch_libtool_to_disable_rpath
@@ -624,21 +654,21 @@ compile_and_install_netcdf_fortran() {
     restore_ld_library_path
 
     echo ">>>>> NetCDF (Fortran, 4, Serial) - OK"
-    popd
+    cd -
 
     echo ">>>>> Preparing NetCDF (Fortran, 4, Parallel)"
     stage_build_directory netcdf-fortran-4.6.4 netcdf-fortran-4.6.4-4-parallel
 
     echo ">>>>> Configuring NetCDF (Fortran, 4, Parallel)"
-    prepend_ld_library_path "${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib:${LIBRARIES_PREFIX_MPI_SPECIFIC}/phdf5/lib:${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib:${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib"
+    prepend_ld_library_path "${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib:${LIBRARY_PREFIX_MPI_SPECIFIC}/phdf5/lib:${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib:${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base/lib"
     CC="${SELECTED_MPICC}" CFLAGS="${SELECTED_CFLAGS}" \
     CXX="${SELECTED_MPICXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
     F77="${SELECTED_MPIFC}" FFLAGS="${SELECTED_FCFLAGS}" \
     FC="${SELECTED_MPIFC}" FCFLAGS="${SELECTED_FCFLAGS}" \
-    CPPFLAGS="-I${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4/include -I${LIBRARIES_PREFIX_MPI_SPECIFIC}/phdf5/include -I${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/include -I${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/include" \
-    LDFLAGS="-L${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib -L${LIBRARIES_PREFIX_MPI_SPECIFIC}/phdf5/lib -L${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib -L${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib" \
-    HDF5_PLUGIN_PATH="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib/plugin" \
-    ../source/configure --disable-static --enable-shared --prefix="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4" \
+    CPPFLAGS="-I${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4/include -I${LIBRARY_PREFIX_MPI_SPECIFIC}/phdf5/include -I${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/include ${EXTERNAL_CPPFLAGS}" \
+    LDFLAGS="-L${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib -L${LIBRARY_PREFIX_MPI_SPECIFIC}/phdf5/lib -L${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib ${EXTERNAL_LDFLAGS}" \
+    HDF5_PLUGIN_PATH="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib/plugin" \
+    ../source/configure --disable-static --enable-shared --prefix="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4" \
         --disable-benchmarks \
         --disable-doxygen
     patch_libtool_to_disable_rpath
@@ -652,7 +682,7 @@ compile_and_install_netcdf_fortran() {
     restore_ld_library_path
 
     echo ">>>>> NetCDF (Fortran, 4, Parallel) - OK"
-    popd
+    cd -
 
     set_milestone netcdf-fortran
 }
@@ -678,16 +708,15 @@ compile_and_install_pio() {
     stage_build_directory ParallelIO-pio2_6_10
 
     echo ">>>>> Configuring PIO"
-    prepend_ld_library_path "${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib:${LIBRARIES_PREFIX_MPI_SPECIFIC}/phdf5/lib:${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib:${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib"
+    prepend_ld_library_path "${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib:${LIBRARY_PREFIX_MPI_SPECIFIC}/phdf5/lib:${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib:${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base/lib"
     CC="${SELECTED_MPICC}" CFLAGS="${SELECTED_CFLAGS}" \
     CXX="${SELECTED_MPICXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
     FC="${SELECTED_MPIFC}" FFLAGS="${SELECTED_FCFLAGS}" \
-    CMAKE_PREFIX_PATH="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4:${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3" \
     cmake \
         -D CMAKE_BUILD_TYPE="Release" \
         -D CMAKE_INSTALL_LIBDIR="lib" \
-        -D CMAKE_INSTALL_PREFIX="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pio" \
-        -D CMAKE_PREFIX_PATH="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4:${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3" \
+        -D CMAKE_INSTALL_PREFIX="${LIBRARY_PREFIX_MPI_SPECIFIC}/pio" \
+        -D CMAKE_PREFIX_PATH="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4;${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3" \
         -D CMAKE_SKIP_RPATH=TRUE \
         -D GENF90_PATH="$(realpath ../genf90-genf90_200608)" \
         -D BUILD_SHARED_LIBS=TRUE \
@@ -712,7 +741,7 @@ compile_and_install_pio() {
     restore_ld_library_path
 
     echo ">>>>> PIO - OK"
-    popd
+    cd -
 
     set_milestone pio
 }
@@ -723,16 +752,16 @@ compile_and_install_cprnc() {
     fi
 
     echo ">>>>> Preparing cprnc"
-    if [ ! -d cprnc-1.1.5 ]; then
-        extract_archive "${LIBRARIES_PATH}/cprnc-1.1.5.tar.gz"
+    if [ ! -d cprnc-1.1.7 ]; then
+        extract_archive "${LIBRARIES_PATH}/cprnc-1.1.7.tar.gz"
     fi
     if [ ! -d genf90-genf90_200608 ]; then
         extract_archive "${LIBRARIES_PATH}/genf90-200608.tar.gz"
     fi
-    stage_build_directory cprnc-1.1.5
+    stage_build_directory cprnc-1.1.7
 
     echo ">>>>> Configuring cprnc"
-    prepend_ld_library_path "${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib:${LIBRARIES_PREFIX_MPI_SPECIFIC}/phdf5/lib:${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib:${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib"
+    prepend_ld_library_path "${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib:${LIBRARY_PREFIX_MPI_SPECIFIC}/phdf5/lib:${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib:${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base/lib"
     CC="${SELECTED_MPICC}" CFLAGS="${SELECTED_CFLAGS}" \
     CXX="${SELECTED_MPICXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
     FC="${SELECTED_MPIFC}" FFLAGS="${SELECTED_FCFLAGS}" \
@@ -740,7 +769,7 @@ compile_and_install_cprnc() {
         -D CMAKE_BUILD_TYPE="Release" \
         -D CMAKE_INSTALL_LIBDIR="lib" \
         -D CMAKE_INSTALL_PREFIX="$(pwd)/cprnc-install" \
-        -D CMAKE_PREFIX_PATH="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4" \
+        -D CMAKE_PREFIX_PATH="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4" \
         -D CMAKE_SKIP_RPATH=TRUE \
         -D GENF90_PATH="$(realpath ../genf90-genf90_200608)" \
         -D BUILD_SHARED_LIBS=TRUE \
@@ -752,12 +781,13 @@ compile_and_install_cprnc() {
 
     echo ">>>>> Installing cprnc"
     make_install
-    cp -av cprnc-install/bin/cprnc /usr/local/bin
+    mkdir -p /opt/hpc/core/cprnc
+    cp -af cprnc-install/bin /opt/hpc/core/cprnc
 
     restore_ld_library_path
 
     echo ">>>>> cprnc - OK"
-    popd
+    cd -
 
     set_milestone cprnc
 }
@@ -771,10 +801,10 @@ compile_and_install_lapack() {
     rm -fr lapack-3.12.1
     extract_archive "${LIBRARIES_PATH}/lapack-3.12.1.tar.gz"
     apply_patch_to_directory "${PATCHES_PATH}/lapack-"*".patch" lapack-3.12.1
-    pushd lapack-3.12.1
+    cd lapack-3.12.1
 
     echo ">>>>> Configuring LAPACK"
-    cp -av "${PATCHES_PATH}/lapack-make.inc" make.inc
+    cp -af "${PATCHES_PATH}/lapack-make.inc" make.inc
 
     echo ">>>>> Compiling LAPACK"
     COMPILER="${COMPILER}" \
@@ -783,13 +813,13 @@ compile_and_install_lapack() {
     make_compile blaslib cblaslib lapacklib lapackelib tmglib
 
     echo ">>>>> Installing LAPACK"
-    mkdir -p "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/lapack/include"
-    mkdir -p "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/lapack/lib"
-    cp -av ./CBLAS/include/*.h "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/lapack/include"
-    cp -av ./LAPACKE/include/*.h "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/lapack/include"
-    cp -av ./*.so "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/lapack/lib"
+    mkdir -p "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/lapack/include"
+    mkdir -p "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/lapack/lib"
+    cp -af ./CBLAS/include/*.h "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/lapack/include"
+    cp -af ./LAPACKE/include/*.h "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/lapack/include"
+    cp -af ./*.so "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/lapack/lib"
     echo ">>>>> LAPACK - OK"
-    popd
+    cd -
 
     set_milestone lapack
 }
@@ -803,13 +833,13 @@ compile_and_install_esmf() {
     rm -fr esmf-8.9.1
     extract_archive "${LIBRARIES_PATH}/esmf-8.9.1.tar.gz"
     extract_archive "${LIBRARIES_PATH}/yaml-cpp-0.8.0-merge-key-support.3.tar.gz"
-    pushd esmf-8.9.1
+    cd esmf-8.9.1
 
     echo ">>>>> Configuring ESMF"
     # The included yaml-cpp in ESMF is at version 0.7.0, which is ancient.
     # Update it to the latest upstream version.
-    cp -av ../yaml-cpp-0.8.0-merge-key-support.3/include/* src/prologue/yaml-cpp/include
-    cp -av ../yaml-cpp-0.8.0-merge-key-support.3/src/* src/prologue/yaml-cpp/src
+    cp -af ../yaml-cpp-0.8.0-merge-key-support.3/include/* src/prologue/yaml-cpp/include
+    cp -af ../yaml-cpp-0.8.0-merge-key-support.3/src/* src/prologue/yaml-cpp/src
     # Massage input for ESMF.
     case "${COMPILER}" in
         gnu-*)
@@ -817,6 +847,9 @@ compile_and_install_esmf() {
             ;;
         intel-*)
             SELECTED_ESMF_COMPILER="intel"
+            ;;
+        nvidia-*)
+            SELECTED_ESMF_COMPILER="nvhpc"
             ;;
         *)
             return 1
@@ -839,6 +872,7 @@ compile_and_install_esmf() {
     SELECTED_CFLAGS_NO_PIC="$(echo "${SELECTED_CFLAGS}" | sed 's/[a-z-]*pic[a-z-]*//gi' | awk '{ $1 = $1; print }')"
     SELECTED_CXXFLAGS_NO_PIC="$(echo "${SELECTED_CXXFLAGS}" | sed 's/[a-z-]*pic[a-z-]*//gi' | awk '{ $1 = $1; print }')"
     SELECTED_FCFLAGS_NO_PIC="$(echo "${SELECTED_FCFLAGS}" | sed 's/[a-z-]*pic[a-z-]*//gi' | awk '{ $1 = $1; print }')"
+    EXTERNAL_LIBPATH="$(escape_unique "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base/lib" "${LIBAEC_PREFIX}/lib" "${ZLIB_PREFIX}/lib" "${ZSTD_PREFIX}/lib")"
 
     echo ">>>>> Compiling ESMF"
     ESMF_COMPILER="${SELECTED_ESMF_COMPILER}" \
@@ -848,15 +882,15 @@ compile_and_install_esmf() {
     ESMF_BOPT="O" ESMF_OPTLEVEL="3" \
     ESMF_COMM="${SELECTED_ESMF_COMM}" \
     ESMF_DIR="$(pwd)" \
-    ESMF_INSTALL_PREFIX="${LIBRARIES_PREFIX_MPI_SPECIFIC}/esmf" \
+    ESMF_INSTALL_PREFIX="${LIBRARY_PREFIX_MPI_SPECIFIC}/esmf" \
     ESMF_INSTALL_BINDIR="bin" \
     ESMF_INSTALL_LIBDIR="lib" \
     ESMF_INSTALL_MODDIR="include" \
     ESMF_ABI="64" \
-    ESMF_LAPACK="netlib" ESMF_LAPACK_LIBPATH="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/lapack/lib" \
-    ESMF_NETCDF="split" ESMF_NETCDF_INCLUDE="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4/include" ESMF_NETCDF_LIBPATH="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib ${LIBRARIES_PREFIX_MPI_SPECIFIC}/phdf5/lib ${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib ${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib" \
-    ESMF_PNETCDF="standard" ESMF_PNETCDF_INCLUDE="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/include" ESMF_PNETCDF_LIBPATH="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib" \
-    ESMF_PIO="standard" ESMF_PIO_INCLUDE="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pio/include" ESMF_PIO_LIBPATH="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pio/lib" \
+    ESMF_LAPACK="netlib" ESMF_LAPACK_LIBPATH="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/lapack/lib" \
+    ESMF_NETCDF="split" ESMF_NETCDF_INCLUDE="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4/include" ESMF_NETCDF_LIBPATH="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib ${LIBRARY_PREFIX_MPI_SPECIFIC}/phdf5/lib ${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib ${EXTERNAL_LIBPATH}" \
+    ESMF_PNETCDF="standard" ESMF_PNETCDF_INCLUDE="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/include" ESMF_PNETCDF_LIBPATH="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib" \
+    ESMF_PIO="standard" ESMF_PIO_INCLUDE="${LIBRARY_PREFIX_MPI_SPECIFIC}/pio/include" ESMF_PIO_LIBPATH="${LIBRARY_PREFIX_MPI_SPECIFIC}/pio/lib" \
     make info
     # There is no way to prevent ESMF from building static libraries.
     ESMF_COMPILER="${SELECTED_ESMF_COMPILER}" \
@@ -866,15 +900,15 @@ compile_and_install_esmf() {
     ESMF_BOPT="O" ESMF_OPTLEVEL="3" \
     ESMF_COMM="${SELECTED_ESMF_COMM}" \
     ESMF_DIR="$(pwd)" \
-    ESMF_INSTALL_PREFIX="${LIBRARIES_PREFIX_MPI_SPECIFIC}/esmf" \
+    ESMF_INSTALL_PREFIX="${LIBRARY_PREFIX_MPI_SPECIFIC}/esmf" \
     ESMF_INSTALL_BINDIR="bin" \
     ESMF_INSTALL_LIBDIR="lib" \
     ESMF_INSTALL_MODDIR="include" \
     ESMF_ABI="64" \
-    ESMF_LAPACK="netlib" ESMF_LAPACK_LIBPATH="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/lapack/lib" \
-    ESMF_NETCDF="split" ESMF_NETCDF_INCLUDE="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4/include" ESMF_NETCDF_LIBPATH="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib ${LIBRARIES_PREFIX_MPI_SPECIFIC}/phdf5/lib ${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib ${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib" \
-    ESMF_PNETCDF="standard" ESMF_PNETCDF_INCLUDE="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/include" ESMF_PNETCDF_LIBPATH="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib" \
-    ESMF_PIO="standard" ESMF_PIO_INCLUDE="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pio/include" ESMF_PIO_LIBPATH="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pio/lib" \
+    ESMF_LAPACK="netlib" ESMF_LAPACK_LIBPATH="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/lapack/lib" \
+    ESMF_NETCDF="split" ESMF_NETCDF_INCLUDE="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4/include" ESMF_NETCDF_LIBPATH="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib ${LIBRARY_PREFIX_MPI_SPECIFIC}/phdf5/lib ${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib ${EXTERNAL_LIBPATH}" \
+    ESMF_PNETCDF="standard" ESMF_PNETCDF_INCLUDE="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/include" ESMF_PNETCDF_LIBPATH="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib" \
+    ESMF_PIO="standard" ESMF_PIO_INCLUDE="${LIBRARY_PREFIX_MPI_SPECIFIC}/pio/include" ESMF_PIO_LIBPATH="${LIBRARY_PREFIX_MPI_SPECIFIC}/pio/lib" \
     make_compile
 
     echo ">>>>> Installing ESMF"
@@ -885,27 +919,28 @@ compile_and_install_esmf() {
     ESMF_BOPT="O" ESMF_OPTLEVEL="3" \
     ESMF_COMM="${SELECTED_ESMF_COMM}" \
     ESMF_DIR="$(pwd)" \
-    ESMF_INSTALL_PREFIX="${LIBRARIES_PREFIX_MPI_SPECIFIC}/esmf" \
+    ESMF_INSTALL_PREFIX="${LIBRARY_PREFIX_MPI_SPECIFIC}/esmf" \
     ESMF_INSTALL_BINDIR="bin" \
     ESMF_INSTALL_LIBDIR="lib" \
     ESMF_INSTALL_MODDIR="include" \
     ESMF_ABI="64" \
-    ESMF_LAPACK="netlib" ESMF_LAPACK_LIBPATH="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/lapack/lib" \
-    ESMF_NETCDF="split" ESMF_NETCDF_INCLUDE="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4/include" ESMF_NETCDF_LIBPATH="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib ${LIBRARIES_PREFIX_MPI_SPECIFIC}/phdf5/lib ${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib ${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib" \
-    ESMF_PNETCDF="standard" ESMF_PNETCDF_INCLUDE="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/include" ESMF_PNETCDF_LIBPATH="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib" \
-    ESMF_PIO="standard" ESMF_PIO_INCLUDE="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pio/include" ESMF_PIO_LIBPATH="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pio/lib" \
+    ESMF_LAPACK="netlib" ESMF_LAPACK_LIBPATH="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/lapack/lib" \
+    ESMF_NETCDF="split" ESMF_NETCDF_INCLUDE="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4/include" ESMF_NETCDF_LIBPATH="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib ${LIBRARY_PREFIX_MPI_SPECIFIC}/phdf5/lib ${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib ${EXTERNAL_LIBPATH}" \
+    ESMF_PNETCDF="standard" ESMF_PNETCDF_INCLUDE="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/include" ESMF_PNETCDF_LIBPATH="${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib" \
+    ESMF_PIO="standard" ESMF_PIO_INCLUDE="${LIBRARY_PREFIX_MPI_SPECIFIC}/pio/include" ESMF_PIO_LIBPATH="${LIBRARY_PREFIX_MPI_SPECIFIC}/pio/lib" \
     make_install
     # Static libraries are not desired. Delete them afterwards.
-    remove_static_library_from_directory "${LIBRARIES_PREFIX_MPI_SPECIFIC}/esmf"
+    remove_static_library_from_directory "${LIBRARY_PREFIX_MPI_SPECIFIC}/esmf"
 
     unset SELECTED_ESMF_COMPILER
     unset SELECTED_ESMF_COMM
     unset SELECTED_CFLAGS_NO_PIC
     unset SELECTED_CXXFLAGS_NO_PIC
     unset SELECTED_FCFLAGS_NO_PIC
+    unset EXTERNAL_LIBPATH
 
     echo ">>>>> ESMF - OK"
-    popd
+    cd -
 
     set_milestone esmf
 }
@@ -916,10 +951,10 @@ compile_and_install_pfunit() {
     fi
 
     echo ">>>>> Preparing pFUnit"
-    if [ ! -d pFUnit-v4.20.1 ]; then
-        extract_archive "${LIBRARIES_PATH}/pFUnit-v4.20.1.tar"
+    if [ ! -d pFUnit-v4.20.2 ]; then
+        extract_archive "${LIBRARIES_PATH}/pFUnit-v4.20.2.tar"
     fi
-    stage_build_directory pFUnit-v4.20.1
+    stage_build_directory pFUnit-v4.20.2
 
     echo ">>>>> Configuring pFUnit"
     CC="${SELECTED_MPICC}" CFLAGS="${SELECTED_CFLAGS}" \
@@ -928,8 +963,8 @@ compile_and_install_pfunit() {
     cmake \
         -D CMAKE_BUILD_TYPE="Release" \
         -D CMAKE_INSTALL_LIBDIR="lib" \
-        -D CMAKE_INSTALL_PREFIX="${LIBRARIES_PREFIX_MPI_SPECIFIC}/pfunit" \
-        -D CMAKE_PREFIX_PATH="${LIBRARIES_PREFIX_MPI_SPECIFIC}/esmf" \
+        -D CMAKE_INSTALL_PREFIX="${LIBRARY_PREFIX_MPI_SPECIFIC}/pfunit" \
+        -D CMAKE_PREFIX_PATH="${LIBRARY_PREFIX_MPI_SPECIFIC}/esmf" \
         -D CMAKE_SKIP_RPATH=TRUE \
         -D BUILD_SHARED_LIBS=FALSE \
         -D ENABLE_BUILD_DOXYGEN=FALSE \
@@ -950,7 +985,7 @@ compile_and_install_pfunit() {
     make_install
 
     echo ">>>>> pFUnit - OK"
-    popd
+    cd -
 
     set_milestone pfunit
 }
@@ -961,11 +996,11 @@ compile_and_install_scotch() {
     fi
 
     echo ">>>>> Preparing Scotch"
-    if [ ! -d scotch-v7.0.16 ]; then
-        extract_archive "${LIBRARIES_PATH}/scotch-v7.0.16.tar.gz"
-        apply_patch_to_directory "${PATCHES_PATH}/scotch-"*".patch" scotch-v7.0.16
+    if [ ! -d scotch-v7.0.18 ]; then
+        extract_archive "${LIBRARIES_PATH}/scotch-v7.0.18.tar.gz"
+        apply_patch_to_directory "${PATCHES_PATH}/scotch-"*".patch" scotch-v7.0.18
     fi
-    stage_build_directory scotch-v7.0.16
+    stage_build_directory scotch-v7.0.18
 
     echo ">>>>> Configuring Scotch"
     CC="${SELECTED_MPICC}" CFLAGS="${SELECTED_CFLAGS}" \
@@ -974,8 +1009,8 @@ compile_and_install_scotch() {
     cmake \
         -D CMAKE_BUILD_TYPE="Release" \
         -D CMAKE_INSTALL_LIBDIR="lib" \
-        -D CMAKE_INSTALL_PREFIX="${LIBRARIES_PREFIX_MPI_SPECIFIC}/scotch" \
-        -D CMAKE_PREFIX_PATH="${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base" \
+        -D CMAKE_INSTALL_PREFIX="${LIBRARY_PREFIX_MPI_SPECIFIC}/scotch" \
+        -D CMAKE_PREFIX_PATH="${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base;${ZLIB_PREFIX}" \
         -D CMAKE_SKIP_RPATH=TRUE \
         -D BUILD_SHARED_LIBS=TRUE \
         -D ENABLE_TESTS=FALSE \
@@ -990,7 +1025,7 @@ compile_and_install_scotch() {
     make_install
 
     echo ">>>>> Scotch - OK"
-    popd
+    cd -
 
     set_milestone scotch
 }
@@ -1017,16 +1052,22 @@ echo "    Fortran Compiler: ${SELECTED_FC} ($(command -v "${SELECTED_FC}"))"
 echo "    MPI Fortran Compiler: ${SELECTED_MPIFC} ($(command -v "${SELECTED_MPIFC}"))"
 echo "    Fortran Compiler Flags: ${SELECTED_FCFLAGS}"
 echo ""
-echo "    Install Location: ${LIBRARIES_PREFIX_COMPILER_SPECIFIC} (Compiler-specific)"
-echo "                      ${LIBRARIES_PREFIX_MPI_SPECIFIC} (MPI-specific)"
+echo "    Install Location: ${LIBRARY_PREFIX_COMPILER_SPECIFIC} (Compiler-specific)"
+echo "                      ${LIBRARY_PREFIX_MPI_SPECIFIC} (MPI-specific)"
 echo ""
 
 confirm_to_continue || exit 0
 echo ""
 
+mkdir -p "${LIBRARY_PREFIX_COMPILER_SPECIFIC}"
+mkdir -p "${LIBRARY_PREFIX_MPI_SPECIFIC}"
+
 compile_and_install_libaec
 compile_and_install_zlib
 compile_and_install_zstd
+EXTERNAL_CPPFLAGS="$(escape_unique "-I${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base/include" "-I${LIBAEC_PREFIX}/include" "-I${ZLIB_PREFIX}/include" "-I${ZSTD_PREFIX}/include")"
+EXTERNAL_LDFLAGS="$(escape_unique "-L${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base/lib" "-L${LIBAEC_PREFIX}/lib" "-L${ZLIB_PREFIX}/lib" "-L${ZSTD_PREFIX}/lib")"
+
 compile_and_install_libjpeg
 compile_and_install_jasper
 compile_and_install_libpng
@@ -1041,34 +1082,34 @@ compile_and_install_esmf
 compile_and_install_pfunit
 compile_and_install_scotch
 
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/bin/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/base/lib/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/hdf5/bin/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/hdf5/lib/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_MPI_SPECIFIC}/phdf5/bin/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_MPI_SPECIFIC}/phdf5/lib/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/netcdf3/bin/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/netcdf3/lib/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/netcdf4/bin/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/netcdf4/lib/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/bin/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4/bin/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_MPI_SPECIFIC}/pio/bin/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_MPI_SPECIFIC}/pio/lib/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_MPI_SPECIFIC}/cprnc/bin/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/lapack/bin/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/lapack/lib/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_MPI_SPECIFIC}/esmf/bin/"*/*/* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_MPI_SPECIFIC}/esmf/lib/"*/*/* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_MPI_SPECIFIC}/scotch/bin/"* ''
-patch_binary_to_set_rpath "${LIBRARIES_PREFIX_MPI_SPECIFIC}/scotch/lib/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base/bin/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/base/lib/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/hdf5/bin/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/hdf5/lib/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_MPI_SPECIFIC}/phdf5/bin/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_MPI_SPECIFIC}/phdf5/lib/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/netcdf3/bin/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/netcdf3/lib/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/netcdf4/bin/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/netcdf4/lib/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/bin/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf3/lib/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4/bin/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_MPI_SPECIFIC}/pnetcdf4/lib/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_MPI_SPECIFIC}/pio/bin/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_MPI_SPECIFIC}/pio/lib/"* ''
+patch_binary_to_set_rpath "/opt/hpc/core/cprnc/bin/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/lapack/bin/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/lapack/lib/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_MPI_SPECIFIC}/esmf/bin/"*/*/* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_MPI_SPECIFIC}/esmf/lib/"*/*/* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_MPI_SPECIFIC}/scotch/bin/"* ''
+patch_binary_to_set_rpath "${LIBRARY_PREFIX_MPI_SPECIFIC}/scotch/lib/"* ''
 
-remove_documentation_from_directory "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/"*
-remove_documentation_from_directory "${LIBRARIES_PREFIX_MPI_SPECIFIC}/"*
-remove_libtool_archive_from_directory "${LIBRARIES_PREFIX_COMPILER_SPECIFIC}/"*
-remove_libtool_archive_from_directory "${LIBRARIES_PREFIX_MPI_SPECIFIC}/"*
+remove_documentation_from_directory "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/"*
+remove_documentation_from_directory "${LIBRARY_PREFIX_MPI_SPECIFIC}/"*
+remove_libtool_archive_from_directory "${LIBRARY_PREFIX_COMPILER_SPECIFIC}/"*
+remove_libtool_archive_from_directory "${LIBRARY_PREFIX_MPI_SPECIFIC}/"*
 
 echo ""
 echo "SUCCESSFUL COMPLETION!"

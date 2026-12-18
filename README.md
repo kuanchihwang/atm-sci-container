@@ -20,13 +20,13 @@
   * [Supported Transports](#supported-transports)
   * [Building from Source](#building-from-source)
 
-**High-performance computing (HPC) containers** for parallel workloads (e.g., MPI, OpenMP), delivering portability, reproducibility, and optimal single-/multi-node performance out of the box.
+**High-performance computing (HPC) containers** for parallel workloads (e.g., MPI, OpenMP, OpenACC), delivering portability, reproducibility, and optimal single-/multi-node performance out of the box. Now with support for GPUs!
 
-For an overview of why containers remain valuable even for HPC scenarios, see the [Apptainer introduction](https://apptainer.org/docs/user/latest/introduction.html).
+For an overview of why containers remain valuable even in HPC scenarios, see the [Apptainer introduction](https://apptainer.org/docs/user/latest/introduction.html).
 
 ## Prerequisites
 
-* A computer running an **x86-64 Linux system**, preferably on bare metal. Virtualization should also be fine, but usually incurs significant performance overhead. The supported system architecture is constrained by the included device drivers, not by this project.
+* A computer running an **x86-64 Linux system**, preferably on bare metal. Virtualization should also be fine, but it usually incurs significant performance overhead. The supported system architecture is constrained by the included device drivers, not by this project.
 * A **container runtime**: [Docker](https://docs.docker.com/engine/install), [Podman](https://podman.io/docs/installation), or [Apptainer](https://apptainer.org/get-started).
 
 ## Quick Start
@@ -34,16 +34,16 @@ For an overview of why containers remain valuable even for HPC scenarios, see th
 ### CESM
 
 > [!NOTE]
-> In this walkthrough, we will configure [CAM-SIMA](https://github.com/ESCOMP/CAM-SIMA) with MPAS dynamical core, a global 480-km mesh, Kessler microphysics, and the moist baroclinic wave initial condition. CAM-SIMA is a component model of [CESM](https://github.com/ESCOMP/CESM). The model will be built and run with GNU compilers version 15 and MPICH version 4.
+> In this walkthrough, we will configure [CAM-SIMA](https://github.com/ESCOMP/CAM-SIMA) with MPAS dynamical core, a global 480-km mesh, Kessler microphysics, and the moist baroclinic wave analytic initial condition. CAM-SIMA is a component model of [CESM](https://github.com/ESCOMP/CESM). The model will be built and run with GNU compilers version 15 and MPICH version 5.
 
 Pull the appropriate container image and create a container from it:
 
 ```shell
-docker image pull "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_mpich-4"
+docker image pull "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_mpich-5_none"
 docker container run -it --rm \
     --env "CONTAINER_PRESET=cesm" \
     --volume "working:/working" \
-    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_mpich-4"
+    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_mpich-5_none"
 ```
 
 You are now in an interactive shell session inside the created container. Continue with:
@@ -81,8 +81,8 @@ cd ..
 ln -sv /usr/local/share/cesm-config/atm-sci-container CAM-SIMA/ccs_config/machines
 
 # Configure model.
-# Normally, `CESM_NTASKS_PER_NODE` is auto-detected at the container entrypoint.
-# For simplicity, we override it here.
+# Normally, `CESM_NTASKS_PER_NODE` is auto-detected to the number of physical cores at the container entrypoint.
+# We override it here for ease of demonstration.
 export CESM_NTASKS_PER_NODE="4"
 ./CAM-SIMA/cime/scripts/create_newcase \
     --machine atm-sci-container \
@@ -131,11 +131,11 @@ If multi-node execution and optimal performance are desired, it is recommended t
 Pull the appropriate container image and create a container from it:
 
 ```shell
-docker image pull "docker.io/kuanchihwang/atm-sci-container:latest_intel-2025_open-mpi-5"
+docker image pull "docker.io/kuanchihwang/atm-sci-container:latest_intel-2025_open-mpi-5_none"
 docker container run -it --rm \
     --env "CONTAINER_PRESET=mpas" \
     --volume "working:/working" \
-    "docker.io/kuanchihwang/atm-sci-container:latest_intel-2025_open-mpi-5"
+    "docker.io/kuanchihwang/atm-sci-container:latest_intel-2025_open-mpi-5_none"
 ```
 
 You are now in an interactive shell session inside the created container. Continue with:
@@ -148,7 +148,7 @@ git clone --branch master --depth 1 "https://github.com/MPAS-Dev/MPAS-Model.git"
 cd MPAS-Model
 make intel CORE="init_atmosphere"
 make intel CORE="atmosphere"
-# You should find that model executables such as `init_atmosphere_model`, `atmosphere_model`, etc. have been generated.
+# You should find that model executables such as `init_atmosphere_model` and `atmosphere_model` have been generated.
 ls -l
 ```
 
@@ -164,11 +164,11 @@ If multi-node execution and optimal performance are desired, it is recommended t
 Pull the appropriate container image and create a container from it:
 
 ```shell
-docker image pull "docker.io/kuanchihwang/atm-sci-container:latest_intel-2024_open-mpi-4"
+docker image pull "docker.io/kuanchihwang/atm-sci-container:latest_intel-2024_open-mpi-4_none"
 docker container run -it --rm \
     --env "CONTAINER_PRESET=wrf" \
     --volume "working:/working" \
-    "docker.io/kuanchihwang/atm-sci-container:latest_intel-2024_open-mpi-4"
+    "docker.io/kuanchihwang/atm-sci-container:latest_intel-2024_open-mpi-4_none"
 ```
 
 You are now in an interactive shell session inside the created container. Continue with:
@@ -187,20 +187,20 @@ cd ..
 
 # Build WRF.
 cd WRF
-# When asked about the build configuration, be sure to choose the one similar to "... Intel (ifx/icx) ...".
+# When asked about the build configuration, be sure to choose an option similar to "... Intel (ifx/icx) ...".
 # For others, feel free to choose whatever you would like.
 ./configure_new
 ./compile_new
-# You should find that model executables such as `real`, `wrf`, etc. have been generated.
+# You should find that model executables such as `real` and `wrf` have been generated.
 ls -l install/bin
 
 # Build WPS.
 cd ../WPS
-# When asked about the build configuration, be sure to choose the one similar to "... Intel (ifx/icx) ...".
+# When asked about the build configuration, be sure to choose an option similar to "... Intel (ifx/icx) ...".
 # For others, feel free to choose whatever you would like.
 ./configure_new
 ./compile_new
-# You should find that model executables such as `geogrid`, `ungrib`, `metgrid`, etc. have been generated.
+# You should find that model executables such as `geogrid`, `ungrib`, and `metgrid` have been generated.
 ls -l install/bin
 ```
 
@@ -221,80 +221,85 @@ Prebuilt container images are available and can be pulled from:
 
 The container images are available in **2** variants:
 
-1. `hpc-container`: A **general-purpose** HPC container image suitable for parallel workloads (e.g., MPI, OpenMP). It includes everything listed in the "[Included Software Stack](#included-software-stack)" section, except for libraries that are commonly used by atmospheric models.
-2. `atm-sci-container`: A **specialized** HPC container image tailored for **atmospheric science applications**. Built upon `hpc-container`, it includes additional libraries that are commonly used by atmospheric models such as CESM, MPAS, and WRF.
+1. `hpc-container`: A **general-purpose** HPC container image suitable for parallel workloads (e.g., MPI, OpenMP, OpenACC). It includes everything listed in the "[Included Software Stack](#included-software-stack)" section, except for the extra libraries that are commonly used by atmospheric models.
+2. `atm-sci-container`: A **specialized** HPC container image tailored for **atmospheric science applications**. Built upon `hpc-container`, it includes the extra libraries that are commonly used by atmospheric models such as CESM, MPAS, and WRF.
 
-Both variants are tagged in the `${VERSION}_${COMPILER}_${MPI}` format, where:
+Both variants are tagged in the `${VERSION}_${COMPILER}_${MPI}_${GPU}` format, where:
 
 * `${VERSION}` indicates the **version** of the container image. It should correspond to a Git tag in this project, or `latest`.
-* `${COMPILER}` indicates the **compiler toolchain** available in the container image. It should be one of `gnu-11`, `gnu-12`, `gnu-13`, `gnu-14`, `gnu-15`, `intel-2024`, or `intel-2025`.
-* `${MPI}` indicates the **MPI library** available in the container image. It should be one of `mpich-4`, `open-mpi-4`, `open-mpi-5`, or `intel-mpi`.
+* `${COMPILER}` indicates the **compiler toolchain** available in the container image. It should be one of `gnu-11`, `gnu-12`, `gnu-13`, `gnu-14`, `gnu-15`, `intel-2024`, `intel-2025`, or `nvidia-2026`.
+* `${MPI}` indicates the **MPI library** available in the container image. It should be one of `mpich-4`, `mpich-5`, `open-mpi-4`, `open-mpi-5`, or `intel-mpi`.
+* `${GPU}` indicates the **GPU runtime** available in the container image. It should be one of `cuda-12`, `cuda-13`, or `none`.
 
-For each variant and `${VERSION}`, there are currently **23** combinations of compiler toolchains and MPI libraries available.
+For each variant and `${VERSION}`, there are currently [**30 combinations**](./.github/scripts/config) of compiler toolchains, MPI libraries, and GPU runtimes available.
 
 ## Usage
 
 ### Running a Container
 
-The container uses `/usr/local/bin/container-entrypoint.sh` as its default [entrypoint](https://docs.docker.com/reference/dockerfile/#entrypoint) and `/bin/bash` as its default [command](https://docs.docker.com/reference/dockerfile/#cmd). At startup, the entrypoint handles [user creation](#user-configuration), [environment setup](#environment-configuration), privilege dropping from `root` through [`setpriv`](https://man7.org/linux/man-pages/man1/setpriv.1.html), and [execution](https://man7.org/linux/man-pages/man2/execve.2.html) of the given command for better security. The container provides `/working` as its default world-writable [working directory](https://docs.docker.com/reference/dockerfile/#workdir).
+The container uses `/usr/local/bin/container-entrypoint.sh` as its default [entrypoint](https://docs.docker.com/reference/dockerfile/#entrypoint) and `/bin/bash` as its default [command](https://docs.docker.com/reference/dockerfile/#cmd). At startup, the entrypoint handles [user creation](#user-configuration), [environment setup](#environment-configuration), privilege dropping from `root` through [`setpriv`](https://man7.org/linux/man-pages/man1/setpriv.1.html) for better security, and [execution](https://man7.org/linux/man-pages/man2/execve.2.html) of the given command. The container provides `/working` as its default world-writable [working directory](https://docs.docker.com/reference/dockerfile/#workdir).
 
 To start an interactive shell session:
 
 ```shell
 # Docker
 docker container run -it --rm \
-    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5"
+    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5_none"
 
 # Podman
 podman container run -it --rm \
-    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5"
+    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5_none"
 
 # Apptainer
 apptainer build \
-    "atm-sci-container@latest_gnu-15_open-mpi-5.sif" \
-    "docker://kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5"
+    "atm-sci-container@latest_gnu-15_open-mpi-5_none.sif" \
+    "docker://kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5_none"
 apptainer run \
-    "atm-sci-container@latest_gnu-15_open-mpi-5.sif"
+    "atm-sci-container@latest_gnu-15_open-mpi-5_none.sif"
 ```
 
 > [!IMPORTANT]
-> With Apptainer, use `apptainer run` instead of `apptainer shell` to ensure that the container entrypoint executes. Both `apptainer shell` and `apptainer exec` bypass the container entrypoint, so the aforementioned startup tasks like [environment setup](#environment-configuration) will not be applied. In either case, you can still manually execute `container-entrypoint.sh`.
+> With Apptainer, use `apptainer run` instead of `apptainer shell` to ensure that the container entrypoint runs. Both `apptainer shell` and `apptainer exec` bypass the container entrypoint, so the aforementioned startup tasks like [environment setup](#environment-configuration) will not be performed. In either case, you can still manually run `container-entrypoint.sh`.
 
 A custom command, along with any arguments, can be supplied for execution instead of the default shell:
 
 ```shell
+# Print the GNU C compiler version in the container.
 docker container run --rm \
-    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5" \
+    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5_none" \
     gcc --version
+# Print the GNU C++ compiler version in the container.
 docker container run --rm \
-    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5" \
+    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5_none" \
     g++ --version
+# Print the GNU Fortran compiler version in the container.
 docker container run --rm \
-    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5" \
+    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5_none" \
     gfortran --version
+# Print the Open MPI version in the container.
 docker container run --rm \
-    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5" \
+    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5_none" \
     mpirun --version
 ```
 
-For HPC scenarios, some run options are frequently used:
+The following run options are frequently used in HPC scenarios:
 
 > [!IMPORTANT]
 > If you use Apptainer, the recommended container runtime for HPC scenarios, you likely do not need to specify any of these options.
 
 * [`--mount`](https://docs.docker.com/reference/cli/docker/container/run/#mount), [`--volume`](https://docs.docker.com/reference/cli/docker/container/run/#volume) ([`-v`](https://docs.docker.com/reference/cli/docker/container/run/#volume))
 
-Mount a [host path](https://docs.docker.com/engine/storage/bind-mounts) or a [volume](https://docs.docker.com/engine/storage/volumes) into a container. For example, in the [Quick Start](#quick-start) section, all walkthroughs begin by spinning up a container with `--volume "working:/working"`, which mounts a volume named `working` at `/working`.
+Mount a [host path](https://docs.docker.com/engine/storage/bind-mounts) or a [volume](https://docs.docker.com/engine/storage/volumes) into a container. For example, in the "[Quick Start](#quick-start)" section, all walkthroughs begin by spinning up a container with `--volume "working:/working"`, which mounts a volume named `working` at `/working`.
 
 If your application performs heavy I/O operations, it is recommended to specify this option. Storing data in the writable [container layer](https://docs.docker.com/engine/storage/drivers) usually incurs significant performance overhead.
 
 * [`--ipc=host`](https://docs.docker.com/reference/cli/docker/container/run/#ipc), [`--pid=host`](https://docs.docker.com/reference/cli/docker/container/run/#pid), [`--network=host`](https://docs.docker.com/reference/cli/docker/container/run/#network)
 
-Disable namespace separation for IPC, PID, and network for improved intra-node communication performance by leveraging available Linux kernel features. In typical HPC environments, container runtimes are rootless. Specifying these options therefore does not degrade security.
+Disable IPC, PID, and network namespace separation for improved intra-node communication performance by leveraging available Linux kernel features. In typical HPC environments, container runtimes are rootless. Specifying these options, therefore, does not degrade security.
 
 * [`--privileged`](https://docs.docker.com/reference/cli/docker/container/run/#privileged)
 
-Grant extended privileges to a container (e.g., access to all host devices) for improved inter-node communication performance by leveraging available HPC network interconnects. In typical HPC environments, container runtimes are rootless. Specifying this option therefore does not degrade security.
+Grant extended privileges to a container (e.g., access to all host devices) for improved inter-node communication performance by leveraging available HPC network interconnects. In typical HPC environments, container runtimes are rootless. Specifying this option, therefore, does not degrade security.
 
 For other run options, refer to the documentation of each container runtime (e.g., [Docker](https://docs.docker.com/reference/cli/docker/container/run), [Podman](https://docs.podman.io/en/latest/markdown/podman-run.1.html), [Apptainer](https://apptainer.org/docs/user/latest/cli/apptainer_run.html)).
 
@@ -304,7 +309,7 @@ By default, the container entrypoint creates and switches to a non-root user nam
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `CONTAINER_USER` | `alice` | Name of the non-root user to create and switch to. If this user already exists in the container, it is reused and `CONTAINER_UID`/`CONTAINER_GID` are ignored. |
+| `CONTAINER_USER` | `alice` | Name of the non-root user to create and switch to. If this user already exists in the container, it is reused, and `CONTAINER_UID`/`CONTAINER_GID` are ignored. |
 | `CONTAINER_UID` | `1865` | UID of the non-root user to create. |
 | `CONTAINER_GID` | Same as `CONTAINER_UID` | GID of the non-root user to create. |
 
@@ -315,19 +320,21 @@ docker container run -it --rm \
     --env "CONTAINER_USER=$(id -nu)" \
     --env "CONTAINER_UID=$(id -u)" \
     --env "CONTAINER_GID=$(id -g)" \
-    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5"
+    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5_none"
 ```
 
-If the container is already started as a non-root user (e.g., in most Apptainer environments), the user creation is skipped entirely.
+If the container is already started as a non-root user (e.g., in most Apptainer environments), user creation is skipped entirely.
 
 ### Environment Configuration
 
-The container entrypoint sets `PATH`, `LD_LIBRARY_PATH`, `CMAKE_PREFIX_PATH`, and application-specific environment variables based on two sources: `CONTAINER_PRESET` and `CONTAINER_ENVIRONMENT`.
+The container entrypoint selects the communication library for Open MPI at run time. Set the `OMPI_COMM` environment variable to `ofi` for Libfabric, `ucx` for UCX with UCC, or leave it unset to let Open MPI auto-detect, in which case your mileage may vary. For MPICH, Libfabric is selected at build time and cannot be changed.
 
-By default, `CONTAINER_PRESET` and `CONTAINER_ENVIRONMENT` are not set, yielding a clean environment.
+The container entrypoint also sets `PATH`, `LD_LIBRARY_PATH`, `CMAKE_PREFIX_PATH`, and application-specific environment variables based on two sources: `CONTAINER_PRESET` and `CONTAINER_ENVIRONMENT`.
+
+By default, `CONTAINER_PRESET` and `CONTAINER_ENVIRONMENT` are unset, yielding a clean environment.
 
 > [!IMPORTANT]
-> Presets and environment components are configured at run time by the container entrypoint hook at `/usr/local/bin/container-entrypoint-hook.sh`, which is only present in `atm-sci-container`. They have no effect in `hpc-container`, where compiler toolchain and MPI library paths are already configured at build time.
+> Presets and environment components are configured at run time by the container entrypoint hook at `/usr/local/bin/container-entrypoint-hook.sh`. They have no effect in `hpc-container`, where compiler toolchain and MPI library paths are already configured at build time.
 
 #### Presets
 
@@ -336,7 +343,7 @@ A preset is a named shortcut that loads a well-known combination of environment 
 > [!IMPORTANT]
 > Only one preset can be specified at a time.
 
-| Preset | Environment Components Loaded | Variables Exported |
+| Preset | Environment Components Loaded | Additional Variables Exported |
 | --- | --- | --- |
 | `cesm` | `base+pnetcdf3+phdf5+pnetcdf4+pio+cprnc+lapack+esmf` | `PNETCDF`, `NETCDF`, `PIO`, `CESM_NTASKS_PER_NODE` |
 | `mpas` | `base+pnetcdf3+phdf5+pnetcdf4+pio` | `PNETCDF`, `NETCDF`, `PIO` |
@@ -347,7 +354,7 @@ For example, to load the `cesm` preset, pass its name via `CONTAINER_PRESET`:
 ```shell
 docker container run -it --rm \
     --env "CONTAINER_PRESET=cesm" \
-    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5"
+    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5_none"
 ```
 
 #### Environment Components
@@ -375,7 +382,7 @@ For example, to load only pFUnit, pass its name via `CONTAINER_ENVIRONMENT`:
 ```shell
 docker container run -it --rm \
     --env "CONTAINER_ENVIRONMENT=pfunit" \
-    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5"
+    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5_none"
 ```
 
 To load pFUnit on top of the `cesm` preset:
@@ -384,29 +391,40 @@ To load pFUnit on top of the `cesm` preset:
 docker container run -it --rm \
     --env "CONTAINER_PRESET=cesm" \
     --env "CONTAINER_ENVIRONMENT=pfunit" \
-    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5"
+    "docker.io/kuanchihwang/atm-sci-container:latest_gnu-15_open-mpi-5_none"
 ```
 
 ### Running a Container across Multiple Nodes
 
 Running a containerized MPI application on a single node should work out of the box.
 
-For running across multiple nodes, the containerized MPI libraries need to be compatible with the counterparts on the host. At least one process management interface (e.g., PMI1, PMI2, PMIx) also needs to match on both sides. If HPC network interconnects are available, in order to make use of them, the containerized user-space driver components additionally need to be compatible with the kernel-space counterparts on the host.
+For running across multiple nodes, the containerized MPI library needs to be compatible with the counterpart on the host. At least one Process Management Interface (e.g., PMI-1, PMI-2, PMIx) also needs to agree on both sides. If HPC network interconnects are available, in order to make use of them, the containerized user-space driver components additionally need to be compatible with the kernel-space counterparts on the host.
 
-In general, the host MPI launcher (e.g., `mpiexec`, `mpirun`, `srun`) invokes the container on each node via `apptainer exec`, which in turn executes the MPI application inside the container:
+With Apptainer, if all of the above conditions are met, running a containerized MPI application across multiple nodes is as easy as:
 
 ```shell
-mpirun -n 4 apptainer exec \
-    "atm-sci-container@latest_gnu-15_open-mpi-5.sif" \
+mpirun -n <N> apptainer exec \
+    "atm-sci-container@latest_gnu-15_open-mpi-5_none.sif" \
     /working/mpi-application
 ```
 
-Since `apptainer exec` bypasses the container entrypoint, `source` the container entrypoint hook to set up the environment before executing the MPI application:
+Note that `mpirun` comes **before** `apptainer exec`. Conceptually, the host MPI launcher starts<sup>[fork](https://man7.org/linux/man-pages/man2/fork.2.html)+[execve](https://man7.org/linux/man-pages/man2/execve.2.html)</sup> Apptainer `N` times, once for each MPI rank, as if it were an ordinary MPI application. Each Apptainer process creates a container that runs<sup>[execve](https://man7.org/linux/man-pages/man2/execve.2.html)</sup> one rank of the containerized MPI application. The containerized MPI library then contacts the host process management daemon to obtain its rank and discover the other ranks. Behind the scenes:
+
+1. The resource manager (e.g., PBS, Slurm) allocates nodes for a batch job. A job script or a user starts<sup>[fork](https://man7.org/linux/man-pages/man2/fork.2.html)+[execve](https://man7.org/linux/man-pages/man2/execve.2.html)</sup> the host MPI launcher (e.g., `mpiexec`, `mpirun`, `srun`). The launcher reads the allocation (e.g., `PBS_NODEFILE` in PBS, `SLURM_JOB_NODELIST` in Slurm) to determine where to place the MPI ranks.
+2. On each node, the launcher starts<sup>[fork](https://man7.org/linux/man-pages/man2/fork.2.html)+[execve](https://man7.org/linux/man-pages/man2/execve.2.html)</sup> a host process management daemon (e.g., `hydra_pmi_proxy` in MPICH, `orted` or `prted` in Open MPI, `slurmstepd` in Slurm) either over plain SSH or through the resource manager (e.g., `pbs_mom` in PBS, `slurmd` in Slurm). The daemon acts as a PMI server for the ranks on its node.
+3. For each rank on the same node, the daemon sets up a PMI context and starts<sup>[fork](https://man7.org/linux/man-pages/man2/fork.2.html)+[execve](https://man7.org/linux/man-pages/man2/execve.2.html)</sup> Apptainer. The PMI context holds information such as the rank identifier and how to reach the daemon (e.g., an open file descriptor, a local network address).
+4. Apptainer creates a container and runs<sup>[execve](https://man7.org/linux/man-pages/man2/execve.2.html)</sup> the containerized MPI application. By default, Apptainer does not isolate IPC, PID, or network namespaces. It also preserves a subset of host environment variables and paths. Consequently, the PMI context is able to pass through the container intact.
+5. From within the container, the [dynamic linker](https://man7.org/linux/man-pages/man8/ld.so.8.html) loads the shared libraries, including the MPI library and its PMI client, for the application.
+6. When the application initializes MPI, the PMI client on each rank uses the PMI context to contact the daemon on the same node.
+7. Each rank reports its own network address through PMI. The daemons exchange the addresses and distribute them to the ranks.
+8. The ranks can now communicate directly with each other over the supported transports.
+
+Since `apptainer exec` bypasses the container entrypoint, `source` the container entrypoint hook to set up the environment before running a containerized MPI application:
 
 ```shell
-mpirun -n 4 apptainer exec \
+mpirun -n <N> apptainer exec \
     --env "CONTAINER_PRESET=cesm" \
-    "atm-sci-container@latest_gnu-15_open-mpi-5.sif" \
+    "atm-sci-container@latest_gnu-15_open-mpi-5_none.sif" \
     bash -c 'source /usr/local/bin/container-entrypoint-hook.sh && exec /working/mpi-application'
 ```
 
@@ -432,8 +450,9 @@ Refer to the "Hybrid model" section of the [Apptainer documentation](https://app
   * PMIx 5.0.11
   * PRRTE 3.0.14
 * Communication Libraries
-  * UCX 1.21.0
-  * libfabric 2.7.0
+  * UCC 1.9.0
+  * UCX 1.22.0
+  * Libfabric 2.7.0
 * Compilers
   * GNU Compiler Collection 11 (C, C++, Fortran)
   * GNU Compiler Collection 12 (C, C++, Fortran)
@@ -442,19 +461,23 @@ Refer to the "Hybrid model" section of the [Apptainer documentation](https://app
   * GNU Compiler Collection 15 (C, C++, Fortran)
   * Intel oneAPI Compiler 2024.2.1 (C, C++, Fortran)
   * Intel oneAPI Compiler 2025.3.3 (C, C++, Fortran)
+  * NVIDIA HPC SDK 26.11 (C, C++, Fortran)
+    * CUDA 12.9
+    * CUDA 13.0
 * MPI Libraries
   * MPICH 4.3.2
+  * MPICH 5.0.2
   * Open MPI 4.1.9a1 (`v4.1.8-51-ga69dbc09fa`)
   * Open MPI 5.0.11
   * Intel MPI 2021.13.1 (Only when paired with Intel oneAPI Compiler 2024.2.1)
   * Intel MPI 2021.17.2 (Only when paired with Intel oneAPI Compiler 2025.3.3)
 * Libraries
-  * libaec 1.1.7
+  * libaec 1.1.8
   * zlib 1.3.2
   * zstd 1.5.7
   * libjpeg 9f
   * JasPer 2.0.33
-  * libpng 1.6.58
+  * libpng 1.6.59
   * HDF5 1.14.6
     * Serial mode
     * Parallel mode
@@ -468,23 +491,23 @@ Refer to the "Hybrid model" section of the [Apptainer documentation](https://app
     * Classic data model, Serial mode
     * Enhanced data model, Serial mode
     * Enhanced data model, Parallel mode
-  * cprnc 1.1.5
+  * cprnc 1.1.7
   * ParallelIO 2.6.10
   * Netlib LAPACK 3.12.1
   * ESMF 8.9.1
-  * pFUnit 4.20.1
-  * Scotch / PT-Scotch 7.0.16
+  * pFUnit 4.20.2
+  * Scotch / PT-Scotch 7.0.18
 
 ## Included Device Drivers
 
 The user-space components for the following device drivers are included in the container images.
 
-* Cornelis Omni-Path Express Software 12.3.0.1.7
+* Cornelis Omni-Path Express Software 12.4.0.1.3
 * HPE Slingshot Host Software 12.0.2
 * Intel Ethernet Fabric Suite 12.1.0.1.6
 * NVIDIA DOCA 3.2.3
 
-They provide hardware enablement for their respective HPC network interconnects, described in the "[Supported Transports](#supported-transports)" section.
+They provide hardware enablement for their respective HPC network interconnects, as described in the "[Supported Transports](#supported-transports)" section.
 
 ## Supported Transports
 
@@ -503,11 +526,11 @@ The following high-speed and low-latency transports are supported by the contain
 
 Please refer to the vendor documentation for the exact list of supported hardware.
 
-Shout out to the [Guix HPC](https://hpc.guix.info) project for the [discovery](https://hpc.guix.info/blog/2024/11/targeting-the-crayhpe-slingshot-interconnect) of how to build libfabric with support for HPE Slingshot 11 NIC.
+Shout-out to the [Guix HPC](https://hpc.guix.info) project for [discovering](https://hpc.guix.info/blog/2024/11/targeting-the-crayhpe-slingshot-interconnect) how to build Libfabric with support for HPE Slingshot 11 NICs.
 
 ## Building from Source
 
-To build the container images from source, use the `Containerfile` directly or the `Makefile` for convenience. You must be running an x86-64 Linux system with either `docker` or `podman` installed. If both are available, `docker` takes precedence. The supported system architecture is constrained by the included device drivers, not by this project.
+To build the container images from source, use either the `Containerfile` directly or the `Makefile` for convenience. You must be running an x86-64 Linux system with either `docker` or `podman` installed. If both are available, `docker` takes precedence. The supported system architecture is constrained by the included device drivers, not by this project.
 
 1. Pull the base and data container images.
 
@@ -515,15 +538,15 @@ To build the container images from source, use the `Containerfile` directly or t
     make stage
     ```
 
-2. Build container images by specifying the desired combination of `VERSION`, `COMPILER`, and `MPI`, one at a time. Refer to the "[Container Image Variants and Tags](#container-image-variants-and-tags)" section for details. The `build-hpc` target builds the `hpc-container` variant, the `build-atm-sci` target builds the `atm-sci-container` variant, and the `build` target builds both.
+2. Build the container images by specifying the desired combination of `VERSION`, `COMPILER`, `MPI`, and `GPU`, one at a time. Refer to the "[Container Image Variants and Tags](#container-image-variants-and-tags)" section for details. The `build-hpc` target builds the `hpc-container` variant, the `build-atm-sci` target builds the `atm-sci-container` variant, and the `build` target builds both.
 
     ```shell
-    make build [VERSION=...] [COMPILER=...] [MPI=...]
-    make build-hpc [VERSION=...] [COMPILER=...] [MPI=...]
-    make build-atm-sci [VERSION=...] [COMPILER=...] [MPI=...]
+    make build [VERSION=...] [COMPILER=...] [MPI=...] [GPU=...]
+    make build-hpc [VERSION=...] [COMPILER=...] [MPI=...] [GPU=...]
+    make build-atm-sci [VERSION=...] [COMPILER=...] [MPI=...] [GPU=...]
     ```
 
-3. Alternatively, simply run the `.github/scripts/build-all.sh` shell script to build all possible combinations and variants in one pass. This can take several hours to complete.
+3. Alternatively, simply run the `.github/scripts/build-all.sh` script to build all [predefined combinations](./.github/scripts/config) and variants in one pass. This can take several hours to complete.
 
 4. Clean up built and dangling container images. The `clean-hpc` target cleans the `hpc-container` variant, the `clean-atm-sci` target cleans the `atm-sci-container` variant, and the `clean` target cleans both.
 

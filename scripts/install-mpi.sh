@@ -1,9 +1,10 @@
 #!/bin/sh
-set -euo pipefail
+set -eu
+[ -n "${BASH_VERSION:-}" ] && set -o pipefail
 
 SCRIPTS_PATH="$(dirname "$(realpath "${0}")")"
 PATCHES_PATH="$(dirname "${SCRIPTS_PATH}")/patches"
-MPI_PATH="$(dirname "${SCRIPTS_PATH}")/mpi"
+MPI_PATH="$(dirname "${SCRIPTS_PATH}")/src/mpi"
 
 . "${SCRIPTS_PATH}/utility-functions.sh"
 
@@ -11,38 +12,28 @@ MPI_PATH="$(dirname "${SCRIPTS_PATH}")/mpi"
 ### User options
 ###
 
-if [ -z "${1:-}" ] || [ -z "${2:-}" ]; then
+if [ -z "${1:-}" ] || [ -z "${2:-}" ] || [ -z "${3:-}" ]; then
     exit 1
 fi
 
 COMPILER="${1}"
 MPI="${2}"
+GPU="${3}"
 
 INFRASTRUCTURE_PREFIX="${INFRASTRUCTURE_PREFIX:-/opt/hpc/infrastructure}"
 MPI_PREFIX="${MPI_PREFIX:-/opt/hpc/compiler/${COMPILER}/${MPI}}"
 
-HAVE_EXTERNAL_HWLOC="${HAVE_EXTERNAL_HWLOC:-false}"
-HAVE_EXTERNAL_LIBEVENT="${HAVE_EXTERNAL_LIBEVENT:-false}"
-HAVE_EXTERNAL_NUMACTL="${HAVE_EXTERNAL_NUMACTL:-false}"
-HAVE_EXTERNAL_ZLIB="${HAVE_EXTERNAL_ZLIB:-false}"
+if [ ! -f "${INFRASTRUCTURE_PREFIX}/.env" ]; then
+    exit 1
+fi
+
+. "${INFRASTRUCTURE_PREFIX}/.env"
 
 ###
 ### Individual library compilation and installation functions
 ###
 
 compile_and_install_mpich_4() {
-    case "${HAVE_EXTERNAL_HWLOC}" in
-        true)
-            HWLOC_PREFIX="${HWLOC_PREFIX:-/usr}"
-            ;;
-        false)
-            HWLOC_PREFIX="${INFRASTRUCTURE_PREFIX}/base"
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-
     echo ">>>>> Preparing MPICH"
     extract_archive "${MPI_PATH}/mpich-4.3.2.tar.gz"
     stage_build_directory mpich-4.3.2
@@ -54,21 +45,27 @@ compile_and_install_mpich_4() {
     F77="${SELECTED_FC}" MPICHLIB_FFLAGS="${SELECTED_FCFLAGS}" \
     FC="${SELECTED_FC}" MPICHLIB_FCFLAGS="${SELECTED_FCFLAGS}" \
     ../source/configure --disable-static --enable-shared --prefix="${MPI_PREFIX}" \
+        --disable-checkpointing \
+        --disable-coverage \
         --disable-cxx \
         --disable-debuginfo \
         --disable-doc \
         --disable-g \
+        --disable-mpi-abi \
         --disable-mutex-timing \
+        --disable-nolocal \
+        --disable-qmpi \
         --disable-timing \
         --enable-error-checking="runtime" \
         --enable-fast="avx,ndebug" \
+        --enable-fortran --enable-f77 --enable-f90 --enable-f08 \
+        --enable-romio \
         --enable-threads="multiple" \
-        --with-device="ch4:ofi" \
+        --with-device="ch4:ofi" --with-libfabric="${INFRASTRUCTURE_PREFIX}/libfabric" \
         --with-hwloc="${HWLOC_PREFIX}" \
-        --with-libfabric="${INFRASTRUCTURE_PREFIX}/libfabric" \
         --with-pm="hydra" \
         --with-wrapper-dl-type="none" \
-        --with-xpmem="/usr"
+        --with-xpmem
     patch_libtool_to_disable_rpath
 
     echo ">>>>> Compiling MPICH"
@@ -78,58 +75,73 @@ compile_and_install_mpich_4() {
     make_install
 
     echo ">>>>> MPICH - OK"
-    popd
+    cd -
+}
+
+compile_and_install_mpich_5() {
+    case "${GPU}" in
+        cuda-12)
+            set -- "--with-cuda=${GPU_PREFIX}" \
+                   "--with-cuda-sm=70,75,80,89"
+            ;;
+        cuda-13)
+            set -- "--with-cuda=${GPU_PREFIX}" \
+                   "--with-cuda-sm=75,80,89,90"
+            ;;
+        none)
+            set --
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+
+    echo ">>>>> Preparing MPICH"
+    extract_archive "${MPI_PATH}/mpich-5.0.2.tar.gz"
+    stage_build_directory mpich-5.0.2
+
+    echo ">>>>> Configuring MPICH"
+    ../source/configure --help
+    CC="${SELECTED_CC}" MPICHLIB_CFLAGS="${SELECTED_CFLAGS}" \
+    CXX="${SELECTED_CXX}" MPICHLIB_CXXFLAGS="${SELECTED_CXXFLAGS}" \
+    F77="${SELECTED_FC}" MPICHLIB_FFLAGS="${SELECTED_FCFLAGS}" \
+    FC="${SELECTED_FC}" MPICHLIB_FCFLAGS="${SELECTED_FCFLAGS}" \
+    ../source/configure --disable-static --enable-shared --prefix="${MPI_PREFIX}" \
+        --disable-checkpointing \
+        --disable-coverage \
+        --disable-cxx \
+        --disable-debuginfo \
+        --disable-doc \
+        --disable-g \
+        --disable-mpi-abi \
+        --disable-mutex-timing \
+        --disable-nolocal \
+        --disable-qmpi \
+        --disable-timing \
+        --enable-error-checking="runtime" \
+        --enable-fast="avx,ndebug" \
+        --enable-fortran --enable-f77 --enable-f90 --enable-f08 \
+        --enable-romio \
+        --enable-threads="multiple" \
+        --with-device="ch4:ofi" --with-libfabric="${INFRASTRUCTURE_PREFIX}/libfabric" \
+        --with-hwloc="${HWLOC_PREFIX}" \
+        --with-pm="hydra" \
+        --with-wrapper-dl-type="none" \
+        --with-xpmem \
+        "${@}"
+    patch_libtool_to_disable_rpath
+
+    echo ">>>>> Compiling MPICH"
+    make_compile
+
+    echo ">>>>> Installing MPICH"
+    make_install
+
+    echo ">>>>> MPICH - OK"
+    cd -
 }
 
 compile_and_install_open_mpi_4() {
-    case "${HAVE_EXTERNAL_HWLOC}" in
-        true)
-            HWLOC_PREFIX="${HWLOC_PREFIX:-/usr}"
-            ;;
-        false)
-            HWLOC_PREFIX="${INFRASTRUCTURE_PREFIX}/base"
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-
-    case "${HAVE_EXTERNAL_LIBEVENT}" in
-        true)
-            LIBEVENT_PREFIX="${LIBEVENT_PREFIX:-/usr}"
-            ;;
-        false)
-            LIBEVENT_PREFIX="${INFRASTRUCTURE_PREFIX}/base"
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-
-    case "${HAVE_EXTERNAL_NUMACTL}" in
-        true)
-            NUMACTL_PREFIX="${NUMACTL_PREFIX:-/usr}"
-            ;;
-        false)
-            NUMACTL_PREFIX="${INFRASTRUCTURE_PREFIX}/base"
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-
-    case "${HAVE_EXTERNAL_ZLIB}" in
-        true)
-            ZLIB_PREFIX="${ZLIB_PREFIX:-/usr}"
-            ;;
-        false)
-            ZLIB_PREFIX="${INFRASTRUCTURE_PREFIX}/base"
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-
     echo ">>>>> Preparing Open MPI"
     extract_archive "${MPI_PATH}/openmpi-4.1.9a1.tar.gz"
     stage_build_directory openmpi-4.1.9a1
@@ -142,26 +154,43 @@ compile_and_install_open_mpi_4() {
     CPPFLAGS="-I${NUMACTL_PREFIX}/include" \
     LDFLAGS="-L${NUMACTL_PREFIX}/lib" \
     ../source/configure --disable-static --enable-shared --prefix="${MPI_PREFIX}" \
+        --disable-coverage \
         --disable-debug \
+        --disable-heterogeneous \
         --disable-io-romio \
         --disable-mem-debug \
         --disable-mem-profile \
+        --disable-memchecker \
         --disable-mpi-java \
         --disable-picky \
+        --disable-script-wrapper-compilers \
+        --disable-spc \
         --disable-timing \
         --disable-wrapper-rpath \
         --disable-wrapper-runpath \
+        --enable-binaries \
+        --enable-dlopen \
+        --enable-getpwuid \
+        --enable-io-ompio \
+        --enable-mpi \
         --enable-mpi-fortran="usempif08" \
+        --enable-oshmem \
+        --enable-oshmem-fortran \
+        --enable-pty-support \
         --with-mpi-param-check="runtime" \
+        --with-oshmem-param-check \
+        --without-devel-headers \
+        --without-valgrind \
         --with-cma \
         --with-hwloc="${HWLOC_PREFIX}" \
         --with-libevent="${LIBEVENT_PREFIX}" \
         --with-ofi="${INFRASTRUCTURE_PREFIX}/libfabric" \
         --with-pmi="${INFRASTRUCTURE_PREFIX}/base" \
         --with-pmix="${INFRASTRUCTURE_PREFIX}/base" \
+        --with-ucc="${INFRASTRUCTURE_PREFIX}/ucc" \
         --with-ucx="${INFRASTRUCTURE_PREFIX}/ucx" \
-        --with-verbs="/usr" \
-        --with-xpmem="/usr" \
+        --with-verbs \
+        --with-xpmem \
         --with-zlib="${ZLIB_PREFIX}"
     patch_libtool_to_disable_rpath
 
@@ -172,52 +201,16 @@ compile_and_install_open_mpi_4() {
     make_install
 
     echo ">>>>> Open MPI - OK"
-    popd
+    cd -
 }
 
 compile_and_install_open_mpi_5() {
-    case "${HAVE_EXTERNAL_HWLOC}" in
-        true)
-            HWLOC_PREFIX="${HWLOC_PREFIX:-/usr}"
+    case "${GPU}" in
+        cuda-12|cuda-13)
+            set -- "--with-cuda=${GPU_PREFIX}"
             ;;
-        false)
-            HWLOC_PREFIX="${INFRASTRUCTURE_PREFIX}/base"
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-
-    case "${HAVE_EXTERNAL_LIBEVENT}" in
-        true)
-            LIBEVENT_PREFIX="${LIBEVENT_PREFIX:-/usr}"
-            ;;
-        false)
-            LIBEVENT_PREFIX="${INFRASTRUCTURE_PREFIX}/base"
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-
-    case "${HAVE_EXTERNAL_NUMACTL}" in
-        true)
-            NUMACTL_PREFIX="${NUMACTL_PREFIX:-/usr}"
-            ;;
-        false)
-            NUMACTL_PREFIX="${INFRASTRUCTURE_PREFIX}/base"
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-
-    case "${HAVE_EXTERNAL_ZLIB}" in
-        true)
-            ZLIB_PREFIX="${ZLIB_PREFIX:-/usr}"
-            ;;
-        false)
-            ZLIB_PREFIX="${INFRASTRUCTURE_PREFIX}/base"
+        none)
+            set --
             ;;
         *)
             return 1
@@ -236,32 +229,47 @@ compile_and_install_open_mpi_5() {
     CPPFLAGS="-I${NUMACTL_PREFIX}/include" \
     LDFLAGS="-L${NUMACTL_PREFIX}/lib" \
     ../source/configure --disable-static --enable-shared --prefix="${MPI_PREFIX}" \
+        --disable-coverage \
         --disable-debug \
-        --disable-devel-check \
+        --disable-heterogeneous \
         --disable-io-romio \
         --disable-mem-debug \
         --disable-mem-profile \
-        --disable-memory-sanitizers \
+        --disable-memchecker \
         --disable-mpi-java \
         --disable-picky \
         --disable-python-bindings \
+        --disable-script-wrapper-compilers \
+        --disable-spc \
         --disable-sphinx \
         --disable-timing \
         --disable-wrapper-rpath \
         --disable-wrapper-runpath \
+        --enable-binaries \
+        --enable-dlopen \
+        --enable-getpwuid \
+        --enable-io-ompio \
+        --enable-mpi \
         --enable-mpi-fortran="usempif08" \
+        --enable-oshmem \
+        --enable-oshmem-fortran \
+        --enable-pty-support \
         --with-mpi-param-check="runtime" \
-        --without-munge \
+        --with-oshmem-param-check \
+        --without-devel-headers \
         --without-tests-examples \
+        --without-valgrind \
         --with-cma \
         --with-hwloc="${HWLOC_PREFIX}" \
         --with-libevent="${LIBEVENT_PREFIX}" \
         --with-ofi="${INFRASTRUCTURE_PREFIX}/libfabric" \
         --with-pmix="${INFRASTRUCTURE_PREFIX}/base" \
         --with-prrte="${INFRASTRUCTURE_PREFIX}/base" \
+        --with-ucc="${INFRASTRUCTURE_PREFIX}/ucc" \
         --with-ucx="${INFRASTRUCTURE_PREFIX}/ucx" \
-        --with-xpmem="/usr" \
-        --with-zlib="${ZLIB_PREFIX}"
+        --with-xpmem \
+        --with-zlib="${ZLIB_PREFIX}" \
+        "${@}"
     patch_libtool_to_disable_rpath
 
     echo ">>>>> Compiling Open MPI"
@@ -271,7 +279,7 @@ compile_and_install_open_mpi_5() {
     make_install
 
     echo ">>>>> Open MPI - OK"
-    popd
+    cd -
 }
 
 ###
@@ -281,7 +289,7 @@ compile_and_install_open_mpi_5() {
 set_selected_compiler "${COMPILER}"
 
 echo "This script builds and installs optimized MPICH / Open MPI."
-echo "It is assumed that all relevant transport drivers have already been installed."
+echo "It is assumed that all prerequisites have already been installed."
 echo ""
 echo "    C Compiler: ${SELECTED_CC} ($(command -v "${SELECTED_CC}"))"
 echo "    C Compiler Flags: ${SELECTED_CFLAGS}"
@@ -300,6 +308,8 @@ echo ""
 
 case "${MPI}" in
     intel-mpi)
+        MPI_PATH="$(dirname "${SCRIPTS_PATH}")/bin/mpi"
+
         case "${COMPILER}" in
             intel-2024)
                 sh "${MPI_PATH}/l_mpi_oneapi_p_2021.13.1.769_offline.sh" \
@@ -329,6 +339,7 @@ case "${MPI}" in
         esac
         ;;
     mpich-4)
+        mkdir -p "$(dirname "${MPI_PREFIX}")"
         compile_and_install_mpich_4
 
         patch_binary_to_set_rpath "${MPI_PREFIX}/bin/"* ''
@@ -337,7 +348,18 @@ case "${MPI}" in
         remove_documentation_from_directory "${MPI_PREFIX}"
         remove_libtool_archive_from_directory "${MPI_PREFIX}"
         ;;
+    mpich-5)
+        mkdir -p "$(dirname "${MPI_PREFIX}")"
+        compile_and_install_mpich_5
+
+        patch_binary_to_set_rpath "${MPI_PREFIX}/bin/"* ''
+        patch_binary_to_set_rpath "${MPI_PREFIX}/lib/"* '$ORIGIN'":${INFRASTRUCTURE_PREFIX}/base/lib"
+
+        remove_documentation_from_directory "${MPI_PREFIX}"
+        remove_libtool_archive_from_directory "${MPI_PREFIX}"
+        ;;
     open-mpi-4)
+        mkdir -p "$(dirname "${MPI_PREFIX}")"
         compile_and_install_open_mpi_4
 
         patch_binary_to_set_rpath "${MPI_PREFIX}/bin/"* ''
@@ -347,6 +369,7 @@ case "${MPI}" in
         remove_libtool_archive_from_directory "${MPI_PREFIX}"
         ;;
     open-mpi-5)
+        mkdir -p "$(dirname "${MPI_PREFIX}")"
         compile_and_install_open_mpi_5
 
         patch_binary_to_set_rpath "${MPI_PREFIX}/bin/"* ''

@@ -1,5 +1,6 @@
 #!/bin/sh
-set -euo pipefail
+set -eu
+[ -n "${BASH_VERSION:-}" ] && set -o pipefail
 
 # If the container is running as root, create a new or reuse an existing non-root user.
 # Use the `CONTAINER_USER`, `CONTAINER_UID`, and `CONTAINER_GID` environment variables to control how a new user is created.
@@ -35,7 +36,7 @@ source_entrypoint_hook() {
     fi
 }
 
-# The command to execute, along with its arguments, is passed as `${@}` to this entry point.
+# The command to execute, along with its arguments, is passed as `${@}` to this entrypoint.
 # `${1}` is the command itself. If `${1}` is not supplied, default to `/bin/bash`.
 if [ -z "${1:-}" ]; then
     set -- /bin/bash

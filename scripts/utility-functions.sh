@@ -8,19 +8,19 @@ set_selected_compiler() {
     case "${1}" in
         gnu-11|gnu-12|gnu-13|gnu-14)
             SELECTED_CC="${SELECTED_CC:-gcc}"
-            SELECTED_CFLAGS="${SELECTED_CFLAGS:--fPIC -march=x86-64-v3 -mtune=znver3 -O3}"
+            SELECTED_CFLAGS="${SELECTED_CFLAGS:--fPIC -march=x86-64-v3 -mtune=znver3 -O3 -pipe}"
             SELECTED_CXX="${SELECTED_CXX:-g++}"
-            SELECTED_CXXFLAGS="${SELECTED_CXXFLAGS:--fPIC -march=x86-64-v3 -mtune=znver3 -O3}"
+            SELECTED_CXXFLAGS="${SELECTED_CXXFLAGS:--fPIC -march=x86-64-v3 -mtune=znver3 -O3 -pipe}"
             SELECTED_FC="${SELECTED_FC:-gfortran}"
-            SELECTED_FCFLAGS="${SELECTED_FCFLAGS:--fPIC -march=x86-64-v3 -mtune=znver3 -O3}"
+            SELECTED_FCFLAGS="${SELECTED_FCFLAGS:--fPIC -march=x86-64-v3 -mtune=znver3 -O3 -pipe}"
             ;;
         gnu-15)
             SELECTED_CC="${SELECTED_CC:-gcc}"
-            SELECTED_CFLAGS="${SELECTED_CFLAGS:--fPIC -march=x86-64-v3 -mtune=znver3 -O3 -std=gnu17}"
+            SELECTED_CFLAGS="${SELECTED_CFLAGS:--fPIC -march=x86-64-v3 -mtune=znver3 -O3 -pipe -std=gnu17}"
             SELECTED_CXX="${SELECTED_CXX:-g++}"
-            SELECTED_CXXFLAGS="${SELECTED_CXXFLAGS:--fPIC -march=x86-64-v3 -mtune=znver3 -O3 -std=gnu++17}"
+            SELECTED_CXXFLAGS="${SELECTED_CXXFLAGS:--fPIC -march=x86-64-v3 -mtune=znver3 -O3 -pipe -std=gnu++17}"
             SELECTED_FC="${SELECTED_FC:-gfortran}"
-            SELECTED_FCFLAGS="${SELECTED_FCFLAGS:--fPIC -march=x86-64-v3 -mtune=znver3 -O3}"
+            SELECTED_FCFLAGS="${SELECTED_FCFLAGS:--fPIC -march=x86-64-v3 -mtune=znver3 -O3 -pipe}"
             ;;
         intel-2024)
             SELECTED_CC="${SELECTED_CC:-icx}"
@@ -37,6 +37,14 @@ set_selected_compiler() {
             SELECTED_CXXFLAGS="${SELECTED_CXXFLAGS:--fpic -march=core-avx2 -mtune=core-avx2 -O3}"
             SELECTED_FC="${SELECTED_FC:-ifx}"
             SELECTED_FCFLAGS="${SELECTED_FCFLAGS:--fpic -march=core-avx2 -mtune=core-avx2 -O3}"
+            ;;
+        nvidia-2026)
+            SELECTED_CC="${SELECTED_CC:-nvc}"
+            SELECTED_CFLAGS="${SELECTED_CFLAGS:--fast -fpic -tp=x86-64-v3 -w}"
+            SELECTED_CXX="${SELECTED_CXX:-nvc++}"
+            SELECTED_CXXFLAGS="${SELECTED_CXXFLAGS:--fast -fpic -tp=x86-64-v3 -w}"
+            SELECTED_FC="${SELECTED_FC:-nvfortran}"
+            SELECTED_FCFLAGS="${SELECTED_FCFLAGS:--fast -fpic -tp=x86-64-v3 -w}"
             ;;
         *)
             return 1
@@ -79,7 +87,7 @@ set_selected_mpi_compiler() {
                     ;;
             esac
             ;;
-        mpich-4)
+        mpich-4|mpich-5)
             SELECTED_MPICC="${SELECTED_MPICC:-mpicc}"
             SELECTED_MPICXX="${SELECTED_MPICXX:-mpic++}"
             SELECTED_MPIFC="${SELECTED_MPIFC:-mpifort}"
@@ -229,7 +237,7 @@ stage_build_directory() {
     rm -f -r "${bd}"
     mkdir -p "${bd}"
 
-    pushd "${bd}" || return 1
+    cd "${bd}" || return 1
 
     unset bd sd
 
@@ -364,7 +372,7 @@ patch_binary_to_set_rpath() {
         :
     done
 
-    if [ ! -z "${r}" ]; then
+    if [ -n "${r}" ]; then
         while IFS="" read -r d; do
             case "${d}" in
                 '$LIB'*|'$ORIGIN'*)
@@ -378,9 +386,7 @@ patch_binary_to_set_rpath() {
                     fi
                     ;;
             esac
-        done << EOF
-$(printf "%s\n" "${r}" | tr ":" "\n")
-EOF
+        done <<< "$(echo "${r}" | tr ":" "\n")"
 
         unset d
     fi
@@ -453,9 +459,7 @@ prepend_ld_library_path() {
 
             return 1
         fi
-    done << EOF
-$(printf "%s\n" "${1}" | tr ":" "\n")
-EOF
+    done <<< "$(echo "${1}" | tr ":" "\n")"
 
     unset d
 
@@ -474,6 +478,14 @@ restore_ld_library_path() {
     unset LD_LIBRARY_PATH_SAVE
 
     echo "[Utility] LD_LIBRARY_PATH set to: ${LD_LIBRARY_PATH}"
+
+    return 0
+}
+
+escape_unique() {
+    for x in "${@}"; do
+        printf '%q\n' "${x}"
+    done | awk '!seen[$0]++' | xargs -d '\n'
 
     return 0
 }

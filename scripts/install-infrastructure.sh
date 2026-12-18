@@ -1,9 +1,10 @@
 #!/bin/sh
-set -euo pipefail
+set -eu
+[ -n "${BASH_VERSION:-}" ] && set -o pipefail
 
 SCRIPTS_PATH="$(dirname "$(realpath "${0}")")"
 PATCHES_PATH="$(dirname "${SCRIPTS_PATH}")/patches"
-INFRASTRUCTURE_PATH="$(dirname "${SCRIPTS_PATH}")/infrastructure"
+INFRASTRUCTURE_PATH="$(dirname "${SCRIPTS_PATH}")/src/infrastructure"
 
 . "${SCRIPTS_PATH}/utility-functions.sh"
 
@@ -15,7 +16,7 @@ if [ -z "${1:-}" ]; then
     exit 1
 fi
 
-COMPILER="${1}"
+GPU="${1}"
 
 INFRASTRUCTURE_PREFIX="${INFRASTRUCTURE_PREFIX:-/opt/hpc/infrastructure}"
 
@@ -32,8 +33,8 @@ HAVE_EXTERNAL_ZLIB="${HAVE_EXTERNAL_ZLIB:-false}"
 
 compile_and_install_patchelf() {
     echo ">>>>> Preparing patchelf"
-    extract_archive "${INFRASTRUCTURE_PATH}/patchelf-0.19.1.tar.gz"
-    stage_build_directory patchelf-0.19.1
+    extract_archive "${INFRASTRUCTURE_PATH}/patchelf-0.19.3.tar.gz"
+    stage_build_directory patchelf-0.19.3
 
     echo ">>>>> Configuring patchelf"
     ../source/configure --help
@@ -46,10 +47,10 @@ compile_and_install_patchelf() {
 
     echo ">>>>> Installing patchelf"
     make_install
-    cp -av patchelf-install/bin/patchelf /usr/local/bin
+    cp -af patchelf-install/bin/patchelf /usr/local/bin
 
     echo ">>>>> patchelf - OK"
-    popd
+    cd -
 }
 
 compile_and_install_zlib() {
@@ -60,7 +61,6 @@ compile_and_install_zlib() {
             return 0
             ;;
         false)
-            :
             ;;
         *)
             return 1
@@ -89,7 +89,7 @@ compile_and_install_zlib() {
     remove_static_library_from_directory "${ZLIB_PREFIX}"
 
     echo ">>>>> zlib - OK"
-    popd
+    cd -
 }
 
 compile_and_install_numactl() {
@@ -100,7 +100,6 @@ compile_and_install_numactl() {
             return 0
             ;;
         false)
-            :
             ;;
         *)
             return 1
@@ -127,7 +126,7 @@ compile_and_install_numactl() {
     make_install
 
     echo ">>>>> numactl - OK"
-    popd
+    cd -
 }
 
 compile_and_install_libxml2() {
@@ -138,7 +137,6 @@ compile_and_install_libxml2() {
             return 0
             ;;
         false)
-            :
             ;;
         *)
             return 1
@@ -163,6 +161,7 @@ compile_and_install_libxml2() {
         --without-modules \
         --without-python \
         --without-schematron \
+        --without-xptr-locs \
         --without-zlib
     patch_libtool_to_disable_rpath
 
@@ -173,7 +172,7 @@ compile_and_install_libxml2() {
     make_install
 
     echo ">>>>> libxml2 - OK"
-    popd
+    cd -
 }
 
 compile_and_install_hwloc() {
@@ -184,7 +183,6 @@ compile_and_install_hwloc() {
             return 0
             ;;
         false)
-            :
             ;;
         *)
             return 1
@@ -192,6 +190,18 @@ compile_and_install_hwloc() {
     esac
 
     HWLOC_PREFIX="${INFRASTRUCTURE_PREFIX}/base"
+
+    case "${GPU}" in
+        cuda-12|cuda-13)
+            set -- "--with-cuda=${GPU_PREFIX}"
+            ;;
+        none)
+            set --
+            ;;
+        *)
+            return 1
+            ;;
+    esac
 
     echo ">>>>> Preparing hwloc"
     extract_archive "${INFRASTRUCTURE_PATH}/hwloc-2.12.2.tar.gz"
@@ -213,8 +223,10 @@ compile_and_install_hwloc() {
         --enable-libudev \
         --enable-libxml2 \
         --enable-pci \
+        --enable-plugin-dlopen \
         --enable-plugins \
-        --without-x
+        --without-x \
+        "${@}"
     patch_libtool_to_disable_rpath
 
     echo ">>>>> Compiling hwloc"
@@ -224,7 +236,7 @@ compile_and_install_hwloc() {
     make_install
 
     echo ">>>>> hwloc - OK"
-    popd
+    cd -
 }
 
 # The driver binaries of HPE Slingshot 11 NIC are not publicly available.
@@ -238,7 +250,6 @@ compile_and_install_libcxi() {
             return 0
             ;;
         false)
-            :
             ;;
         *)
             return 1
@@ -252,16 +263,16 @@ compile_and_install_libcxi() {
     mkdir -p "${LIBCXI_PREFIX}/share"
 
     extract_archive "${INFRASTRUCTURE_PATH}/shs-cassini-headers-12.0.2.tar.gz"
-    cp -av shs-cassini-headers-release-shs-12.0.2/include/* "${LIBCXI_PREFIX}/include"
-    cp -av shs-cassini-headers-release-shs-12.0.2/share/*   "${LIBCXI_PREFIX}/share"
+    cp -af shs-cassini-headers-release-shs-12.0.2/include/* "${LIBCXI_PREFIX}/include"
+    cp -af shs-cassini-headers-release-shs-12.0.2/share/*   "${LIBCXI_PREFIX}/share"
 
     extract_archive "${INFRASTRUCTURE_PATH}/shs-cxi-driver-12.0.2.tar.gz"
-    cp -av shs-cxi-driver-release-shs-12.0.2/include/*      "${LIBCXI_PREFIX}/include"
+    cp -af shs-cxi-driver-release-shs-12.0.2/include/*      "${LIBCXI_PREFIX}/include"
 
     echo ">>>>> Preparing libcxi"
     extract_archive "${INFRASTRUCTURE_PATH}/shs-libcxi-12.0.2.tar.gz"
     apply_patch_to_directory "${PATCHES_PATH}/shs-libcxi-"*".patch" shs-libcxi-release-shs-12.0.2
-    pushd shs-libcxi-release-shs-12.0.2
+    cd shs-libcxi-release-shs-12.0.2
     autoreconf -fi
 
     echo ">>>>> Configuring libcxi"
@@ -283,7 +294,7 @@ compile_and_install_libcxi() {
     make_install
 
     echo ">>>>> libcxi - OK"
-    popd
+    cd -
 }
 
 compile_and_install_libevent() {
@@ -294,7 +305,6 @@ compile_and_install_libevent() {
             return 0
             ;;
         false)
-            :
             ;;
         *)
             return 1
@@ -317,7 +327,10 @@ compile_and_install_libevent() {
         --disable-libevent-regress \
         --disable-openssl \
         --disable-samples \
-        --disable-verbose-debug
+        --disable-verbose-debug \
+        --enable-clock-gettime \
+        --enable-malloc-replacement \
+        --enable-thread-support
     patch_libtool_to_disable_rpath
 
     echo ">>>>> Compiling libevent"
@@ -327,7 +340,7 @@ compile_and_install_libevent() {
     make_install
 
     echo ">>>>> libevent - OK"
-    popd
+    cd -
 }
 
 compile_and_install_pmi2() {
@@ -348,19 +361,19 @@ compile_and_install_pmi2() {
     patch_libtool_to_disable_rpath
 
     echo ">>>>> Compiling PMI2"
-    cd contribs/pmi2
-    make_compile
+    make_compile -C contribs/pmi2
 
     echo ">>>>> Installing PMI2"
-    make_install
+    make_install -C contribs/pmi2
 
     echo ">>>>> PMI2 - OK"
-    popd
+    cd -
 }
 
 compile_and_install_pmix() {
     echo ">>>>> Preparing PMIx"
     extract_archive "${INFRASTRUCTURE_PATH}/pmix-5.0.11.tar.gz"
+    apply_patch_to_directory "${PATCHES_PATH}/pmix-"*".patch" pmix-5.0.11
     stage_build_directory pmix-5.0.11
 
     echo ">>>>> Configuring PMIx"
@@ -371,11 +384,18 @@ compile_and_install_pmix() {
         --disable-debug \
         --disable-devel-check \
         --disable-memory-sanitizers \
+        --disable-pmix-timing \
+        --disable-python-bindings \
         --disable-sphinx \
         --disable-wrapper-rpath \
         --disable-wrapper-runpath \
+        --enable-dlopen \
+        --enable-pmix-binaries \
+        --enable-pmix-dlopen \
+        --enable-pty-support \
         --with-hwloc="${HWLOC_PREFIX}" \
         --with-libevent="${LIBEVENT_PREFIX}" \
+        --with-pmix-headers \
         --with-zlib="${ZLIB_PREFIX}" \
         --without-munge \
         --without-tests-examples
@@ -388,7 +408,7 @@ compile_and_install_pmix() {
     make_install
 
     echo ">>>>> PMIx - OK"
-    popd
+    cd -
 }
 
 compile_and_install_prrte() {
@@ -406,9 +426,17 @@ compile_and_install_prrte() {
         --disable-devel-check \
         --disable-memory-sanitizers \
         --disable-sphinx \
+        --enable-dlopen \
+        --enable-getpwuid \
+        --enable-ompi-support \
+        --enable-prte-dlopen \
+        --enable-pty-support \
         --with-hwloc="${HWLOC_PREFIX}" \
         --with-libevent="${LIBEVENT_PREFIX}" \
-        --with-pmix="${INFRASTRUCTURE_PREFIX}/base"
+        --with-pbs \
+        --with-pmix="${INFRASTRUCTURE_PREFIX}/base" \
+        --with-slurm \
+        --without-devel-headers
     patch_libtool_to_disable_rpath
 
     echo ">>>>> Compiling PRRTE"
@@ -420,13 +448,30 @@ compile_and_install_prrte() {
     restore_ld_library_path
 
     echo ">>>>> PRRTE - OK"
-    popd
+    cd -
 }
 
 compile_and_install_ucx() {
+    case "${GPU}" in
+        cuda-12)
+            set -- "--with-cuda=${GPU_PREFIX}" \
+                   "--with-nvcc-gencode=-gencode=arch=compute_70,code=sm_70 -gencode=arch=compute_75,code=sm_75 -gencode=arch=compute_80,code=sm_80 -gencode=arch=compute_89,code=sm_89 -gencode=arch=compute_89,code=compute_89"
+            ;;
+        cuda-13)
+            set -- "--with-cuda=${GPU_PREFIX}" \
+                   "--with-nvcc-gencode=-gencode=arch=compute_75,code=sm_75 -gencode=arch=compute_80,code=sm_80 -gencode=arch=compute_89,code=sm_89 -gencode=arch=compute_90,code=sm_90 -gencode=arch=compute_90,code=compute_90"
+            ;;
+        none)
+            set --
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+
     echo ">>>>> Preparing UCX"
-    extract_archive "${INFRASTRUCTURE_PATH}/ucx-1.21.0.tar.gz"
-    stage_build_directory ucx-1.21.0
+    extract_archive "${INFRASTRUCTURE_PATH}/ucx-1.22.0.tar.gz"
+    stage_build_directory ucx-1.22.0
 
     echo ">>>>> Configuring UCX"
     ../source/contrib/configure-release-mt --help
@@ -440,23 +485,34 @@ compile_and_install_ucx() {
     CXX="${SELECTED_CXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
     ../source/contrib/configure-release-mt --disable-static --enable-shared --prefix="${INFRASTRUCTURE_PREFIX}/ucx" \
         --disable-debug-data \
+        --disable-devel-headers \
         --disable-doxygen-doc \
         --disable-examples \
+        --disable-experimental-api \
         --disable-frame-pointer \
+        --disable-gcov \
+        --disable-gtest \
+        --disable-lcov \
         --disable-profiling \
         --disable-stats \
+        --disable-test-apps \
+        --disable-tuning \
         --enable-cma \
         --enable-compiler-opt \
         --enable-optimizations \
         --with-avx \
-        --with-fuse3="/usr" \
-        --with-knem="$(LC_ALL=C find /opt -maxdepth 1 -iname "knem-*" -print | sort | tail -n 1)" \
-        --with-mad="/usr" \
-        --with-rdmacm="/usr" \
-        --with-verbs="/usr" \
-        --with-xpmem="/usr" \
+        --with-efa \
+        --with-fuse3 \
+        --with-knem="$(find /opt -maxdepth 1 -iname "knem-*" -print | LC_ALL=C sort | tail -n 1)" \
+        --with-mad \
+        --with-mlx5 \
+        --with-rdmacm \
+        --with-verbs \
+        --with-xpmem \
         --without-go \
-        --without-java
+        --without-java \
+        --without-valgrind \
+        "${@}"
     patch_libtool_to_disable_rpath
 
     echo ">>>>> Compiling UCX"
@@ -466,10 +522,85 @@ compile_and_install_ucx() {
     make_install
 
     echo ">>>>> UCX - OK"
-    popd
+    cd -
+}
+
+compile_and_install_ucc() {
+    case "${GPU}" in
+        cuda-12)
+            set -- "--with-cuda=${GPU_PREFIX}" \
+                   "--with-nvcc-gencode=-gencode=arch=compute_70,code=sm_70 -gencode=arch=compute_75,code=sm_75 -gencode=arch=compute_80,code=sm_80 -gencode=arch=compute_89,code=sm_89 -gencode=arch=compute_89,code=compute_89"
+            ;;
+        cuda-13)
+            set -- "--with-cuda=${GPU_PREFIX}" \
+                   "--with-nvcc-gencode=-gencode=arch=compute_75,code=sm_75 -gencode=arch=compute_80,code=sm_80 -gencode=arch=compute_89,code=sm_89 -gencode=arch=compute_90,code=sm_90 -gencode=arch=compute_90,code=compute_90"
+            ;;
+        none)
+            set --
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+
+    echo ">>>>> Preparing UCC"
+    extract_archive "${INFRASTRUCTURE_PATH}/ucc-1.9.0.tar.gz"
+    cd ucc-1.9.0
+    ./autogen.sh
+    cd -
+    stage_build_directory ucc-1.9.0
+
+    echo ">>>>> Configuring UCC"
+    ../source/configure --help
+    prepend_ld_library_path "${INFRASTRUCTURE_PREFIX}/ucx/lib"
+    CC="${SELECTED_CC}" CFLAGS="${SELECTED_CFLAGS}" \
+    CXX="${SELECTED_CXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
+    CPPFLAGS="-I${ZLIB_PREFIX}/include" \
+    LDFLAGS="-L${ZLIB_PREFIX}/lib" \
+    ../source/configure --disable-static --enable-shared --prefix="${INFRASTRUCTURE_PREFIX}/ucc" \
+        --disable-assert \
+        --disable-debug \
+        --disable-doxygen-doc \
+        --disable-frame-pointer \
+        --disable-gtest \
+        --disable-profiling \
+        --enable-optimizations \
+        --with-avx \
+        --with-ibverbs \
+        --with-rdmacm \
+        --with-sharp="/opt/mellanox/sharp" \
+        --with-tls="all" \
+        --with-ucx="${INFRASTRUCTURE_PREFIX}/ucx" \
+        --without-profiling \
+        --without-valgrind \
+        "${@}"
+    patch_libtool_to_disable_rpath
+
+    echo ">>>>> Compiling UCC"
+    make_compile
+
+    echo ">>>>> Installing UCC"
+    make_install
+
+    restore_ld_library_path
+
+    echo ">>>>> UCC - OK"
+    cd -
 }
 
 compile_and_install_libfabric() {
+    case "${GPU}" in
+        cuda-12|cuda-13)
+            set -- "--enable-cuda-dlopen" "--with-cuda=${GPU_PREFIX}"
+            ;;
+        none)
+            set --
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+
     echo ">>>>> Preparing libfabric"
     extract_archive "${INFRASTRUCTURE_PATH}/libfabric-2.7.0.tar.bz2"
     stage_build_directory libfabric-2.7.0
@@ -479,22 +610,49 @@ compile_and_install_libfabric() {
     # The CXI provider requires `--enable-static` to build successfully.
     CC="${SELECTED_CC}" CFLAGS="${SELECTED_CFLAGS}" \
     CXX="${SELECTED_CXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
-    CPPFLAGS="-I${INFRASTRUCTURE_PREFIX}/ucx/include -I${LIBCXI_PREFIX}/include -I${HWLOC_PREFIX}/include -I${NUMACTL_PREFIX}/include" \
-    LDFLAGS="-L${INFRASTRUCTURE_PREFIX}/ucx/lib -L${LIBCXI_PREFIX}/lib -L${HWLOC_PREFIX}/lib -L${NUMACTL_PREFIX}/lib" \
+    CPPFLAGS="-I${LIBCXI_PREFIX}/include -I${HWLOC_PREFIX}/include -I${NUMACTL_PREFIX}/include" \
+    LDFLAGS="-L${LIBCXI_PREFIX}/lib -L${HWLOC_PREFIX}/lib -L${NUMACTL_PREFIX}/lib" \
     ../source/configure --enable-static --enable-shared --prefix="${INFRASTRUCTURE_PREFIX}/libfabric" \
+        --disable-coverage \
         --disable-debug \
+        --disable-direct \
         --disable-monitor \
+        --disable-only \
         --disable-perf \
         --disable-profile \
         --disable-trace \
+        --disable-ucx \
+        --enable-atomics \
+        --enable-memhooks-monitor \
+        --enable-restricted-dl \
+        --enable-uffd-monitor \
+        --enable-xpmem \
+        --with-default-monitor="uffd" \
+        --with-dlopen \
+        --with-numa="${NUMACTL_PREFIX}" \
+        --with-uring \
+        --without-valgrind \
         --enable-cxi="${LIBCXI_PREFIX}" \
-        --enable-opx="/usr" \
-        --enable-psm2="/usr" \
-        --enable-psm3="/usr" \
-        --enable-ucx="${INFRASTRUCTURE_PREFIX}/ucx" \
-        --enable-verbs="/usr" \
-        --enable-xpmem="/usr" \
-        --with-numa="${NUMACTL_PREFIX}"
+        --enable-dmabuf_peer_mem \
+        --enable-efa \
+        --enable-hook_debug \
+        --enable-hook_hmem \
+        --enable-lnx \
+        --enable-lpp \
+        --enable-mrail \
+        --enable-opx \
+        --enable-psm2 \
+        --enable-psm3 \
+        --enable-rxd \
+        --enable-rxm \
+        --enable-shm \
+        --enable-sm2 \
+        --enable-sockets \
+        --enable-tcp \
+        --enable-udp \
+        --enable-usnic \
+        --enable-verbs \
+        "${@}"
     patch_libtool_to_disable_rpath
 
     echo ">>>>> Compiling libfabric"
@@ -506,17 +664,17 @@ compile_and_install_libfabric() {
     remove_static_library_from_directory "${INFRASTRUCTURE_PREFIX}/libfabric"
 
     echo ">>>>> libfabric - OK"
-    popd
+    cd -
 }
 
 ###
 ### Main
 ###
 
-set_selected_compiler "${COMPILER}"
+set_selected_compiler "gnu-11"
 
 echo "This script builds and installs the infrastructure for optimized MPICH / Open MPI."
-echo "It is assumed that all relevant transport drivers have already been installed."
+echo "It is assumed that all prerequisites have already been installed."
 echo ""
 echo "    C Compiler: ${SELECTED_CC} ($(command -v "${SELECTED_CC}"))"
 echo "    C Compiler Flags: ${SELECTED_CFLAGS}"
@@ -533,17 +691,28 @@ echo ""
 confirm_to_continue || exit 0
 echo ""
 
+mkdir -p "${INFRASTRUCTURE_PREFIX}"
+
 compile_and_install_patchelf
+
 compile_and_install_zlib
+echo "ZLIB_PREFIX=${ZLIB_PREFIX}" >> "${INFRASTRUCTURE_PREFIX}/.env"
 compile_and_install_numactl
+echo "NUMACTL_PREFIX=${NUMACTL_PREFIX}" >> "${INFRASTRUCTURE_PREFIX}/.env"
 compile_and_install_libxml2
+echo "LIBXML2_PREFIX=${LIBXML2_PREFIX}" >> "${INFRASTRUCTURE_PREFIX}/.env"
 compile_and_install_hwloc
+echo "HWLOC_PREFIX=${HWLOC_PREFIX}" >> "${INFRASTRUCTURE_PREFIX}/.env"
 compile_and_install_libcxi
+echo "LIBCXI_PREFIX=${LIBCXI_PREFIX}" >> "${INFRASTRUCTURE_PREFIX}/.env"
 compile_and_install_libevent
+echo "LIBEVENT_PREFIX=${LIBEVENT_PREFIX}" >> "${INFRASTRUCTURE_PREFIX}/.env"
+
 compile_and_install_pmi2
 compile_and_install_pmix
 compile_and_install_prrte
 compile_and_install_ucx
+compile_and_install_ucc
 compile_and_install_libfabric
 
 patch_binary_to_set_rpath "${INFRASTRUCTURE_PREFIX}/base/bin/"* ''
@@ -552,6 +721,8 @@ patch_binary_to_set_rpath "${INFRASTRUCTURE_PREFIX}/libcxi/bin/"* ''
 patch_binary_to_set_rpath "${INFRASTRUCTURE_PREFIX}/libcxi/lib/"* '$ORIGIN'":${INFRASTRUCTURE_PREFIX}/base/lib"
 patch_binary_to_set_rpath "${INFRASTRUCTURE_PREFIX}/ucx/bin/"* ''
 patch_binary_to_set_rpath "${INFRASTRUCTURE_PREFIX}/ucx/lib/"* '$ORIGIN'":${INFRASTRUCTURE_PREFIX}/base/lib"
+patch_binary_to_set_rpath "${INFRASTRUCTURE_PREFIX}/ucc/bin/"* ''
+patch_binary_to_set_rpath "${INFRASTRUCTURE_PREFIX}/ucc/lib/"* '$ORIGIN'":${INFRASTRUCTURE_PREFIX}/base/lib"
 patch_binary_to_set_rpath "${INFRASTRUCTURE_PREFIX}/libfabric/bin/"* ''
 patch_binary_to_set_rpath "${INFRASTRUCTURE_PREFIX}/libfabric/lib/"* '$ORIGIN'":${INFRASTRUCTURE_PREFIX}/base/lib"
 

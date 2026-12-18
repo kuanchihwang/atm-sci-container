@@ -1,26 +1,28 @@
 ARG BASE_IMAGE_NAME
 ARG BASE_IMAGE_TAG
 ARG DATA_IMAGE_NAME
-ARG DATA_IMAGE_TAG
+ARG SOURCE_DATA_TAG
 
-FROM ${DATA_IMAGE_NAME}:${DATA_IMAGE_TAG} AS data-image
+FROM ${DATA_IMAGE_NAME}:${SOURCE_DATA_TAG} AS source-data
 
 FROM ${BASE_IMAGE_NAME}:${BASE_IMAGE_TAG} AS install-libraries
+ENV LIBRARY_PREFIX_COMPILER_SPECIFIC="/opt/hpc/compiler/${COMPILER}"
+ENV LIBRARY_PREFIX_MPI_SPECIFIC="/opt/hpc/mpi/${COMPILER}/${MPI}"
 RUN --mount=type=tmpfs,target=/tmp \
     --mount=type=tmpfs,target=/var/log \
-    --mount=type=bind,from=data-image,source=libraries,target=/mnt/libraries,ro \
+    --mount=type=bind,from=source-data,source=libraries,target=/mnt/src/libraries,ro \
     --mount=type=bind,source=patches,target=/mnt/patches,ro \
     --mount=type=bind,source=scripts,target=/mnt/scripts,ro \
     mkdir -p /tmp/working && \
     pushd /tmp/working && \
     printf "y\n" | \
+        HAVE_EXTERNAL_ZLIB="true" ZLIB_PREFIX="${INFRASTRUCTURE_PREFIX}/base" \
         /mnt/scripts/install-libraries.sh "${COMPILER}" "${MPI}" && \
     popd && \
     rm -fr /tmp/working
 
 FROM install-libraries AS atm-sci-container
 COPY assets/cesm-config /usr/local/share/cesm-config/
-COPY scripts/container-entrypoint-hook.sh /usr/local/bin/
 # https://specs.opencontainers.org/image-spec/annotations
 LABEL "org.opencontainers.image.title"="atm-sci-container" \
       "org.opencontainers.image.description"="High-performance computing (HPC) containers for performance-portable and reproducible atmospheric modeling." \
