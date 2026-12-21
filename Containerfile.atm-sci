@@ -17,6 +17,7 @@ RUN --mount=type=tmpfs,target=/tmp \
     pushd /tmp/working && \
     printf "y\n" | \
         HAVE_EXTERNAL_ZLIB="true" ZLIB_PREFIX="${INFRASTRUCTURE_PREFIX}/base" \
+        MPIR_CVAR_ENABLE_GPU="0" OMPI_MCA_accelerator="null" \
         /mnt/scripts/install-libraries.sh "${COMPILER}" "${MPI}" && \
     popd && \
     rm -fr /tmp/working
