@@ -345,8 +345,8 @@ compile_and_install_libevent() {
 
 compile_and_install_pmi2() {
     echo ">>>>> Preparing PMI2"
-    extract_archive "${INFRASTRUCTURE_PATH}/slurm-24.11.7.tar.bz2"
-    stage_build_directory slurm-24.11.7
+    extract_archive "${INFRASTRUCTURE_PATH}/slurm-25.11.9.tar.bz2"
+    stage_build_directory slurm-25.11.9
 
     echo ">>>>> Configuring PMI2"
     ../source/configure --help
