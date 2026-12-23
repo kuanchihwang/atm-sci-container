@@ -204,8 +204,8 @@ compile_and_install_hwloc() {
     esac
 
     echo ">>>>> Preparing hwloc"
-    extract_archive "${INFRASTRUCTURE_PATH}/hwloc-2.12.2.tar.gz"
-    stage_build_directory hwloc-2.12.2
+    extract_archive "${INFRASTRUCTURE_PATH}/hwloc-2.16.0.tar.gz"
+    stage_build_directory hwloc-2.16.0
 
     echo ">>>>> Configuring hwloc"
     ../source/configure --help
