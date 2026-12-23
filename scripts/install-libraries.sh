@@ -998,7 +998,7 @@ compile_and_install_pfunit() {
         -D ENABLE_MPI_F08=FALSE \
         -D ENABLE_TESTS=FALSE \
         -D SKIP_ESMF=TRUE \
-        -D SKIP_FHAMCREST=FALSE \
+        -D SKIP_FHAMCREST=TRUE \
         -D SKIP_MPI=FALSE \
         -D SKIP_OPENMP=FALSE \
         -D SKIP_ROBUST=FALSE \
