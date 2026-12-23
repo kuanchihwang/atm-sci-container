@@ -470,8 +470,8 @@ compile_and_install_ucx() {
     esac
 
     echo ">>>>> Preparing UCX"
-    extract_archive "${INFRASTRUCTURE_PATH}/ucx-1.22.0.tar.gz"
-    stage_build_directory ucx-1.22.0
+    extract_archive "${INFRASTRUCTURE_PATH}/ucx-1.23.0.tar.gz"
+    stage_build_directory ucx-1.23.0
 
     echo ">>>>> Configuring UCX"
     ../source/contrib/configure-release-mt --help
