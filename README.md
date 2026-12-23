@@ -444,15 +444,15 @@ Refer to the "Hybrid model" section of the [Apptainer documentation](https://app
   * zlib 1.3.2
   * numactl (Distribution version)
   * libxml2 2.13.9
-  * hwloc 2.12.2
+  * hwloc 2.16.0
   * libevent (Distribution version)
-  * PMI2 from Slurm 24.11.7
-  * PMIx 5.0.11
+  * Slurm PMI-2 25.11.9
+  * PMIx 5.0.12
   * PRRTE 3.0.14
 * Communication Libraries
   * UCC 1.9.0
-  * UCX 1.22.0
-  * Libfabric 2.7.0
+  * UCX 1.23.0
+  * Libfabric 2.8.0
 * Compilers
   * GNU Compiler Collection 11 (C, C++, Fortran)
   * GNU Compiler Collection 12 (C, C++, Fortran)
@@ -466,7 +466,7 @@ Refer to the "Hybrid model" section of the [Apptainer documentation](https://app
     * CUDA 13.0
 * MPI Libraries
   * MPICH 4.3.2
-  * MPICH 5.0.2
+  * MPICH 5.0.3
   * Open MPI 4.1.9a1 (`v4.1.8-51-ga69dbc09fa`)
   * Open MPI 5.0.11
   * Intel MPI 2021.13.1 (Only when paired with Intel oneAPI Compiler 2024.2.1)
@@ -495,7 +495,7 @@ Refer to the "Hybrid model" section of the [Apptainer documentation](https://app
   * ParallelIO 2.6.10
   * Netlib LAPACK 3.12.1
   * ESMF 8.9.1
-  * pFUnit 4.20.2
+  * pFUnit 4.22.0
   * Scotch / PT-Scotch 7.0.18
 
 ## Included Device Drivers
