@@ -97,8 +97,8 @@ compile_and_install_mpich_5() {
     esac
 
     echo ">>>>> Preparing MPICH"
-    extract_archive "${MPI_PATH}/mpich-5.0.2.tar.gz"
-    stage_build_directory mpich-5.0.2
+    extract_archive "${MPI_PATH}/mpich-5.0.3.tar.gz"
+    stage_build_directory mpich-5.0.3
 
     echo ">>>>> Configuring MPICH"
     ../source/configure --help
