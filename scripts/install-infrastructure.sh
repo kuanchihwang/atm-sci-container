@@ -602,8 +602,8 @@ compile_and_install_libfabric() {
     esac
 
     echo ">>>>> Preparing libfabric"
-    extract_archive "${INFRASTRUCTURE_PATH}/libfabric-2.7.0.tar.bz2"
-    stage_build_directory libfabric-2.7.0
+    extract_archive "${INFRASTRUCTURE_PATH}/libfabric-2.8.0.tar.bz2"
+    stage_build_directory libfabric-2.8.0
 
     echo ">>>>> Configuring libfabric"
     ../source/configure --help
