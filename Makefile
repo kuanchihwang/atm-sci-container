@@ -30,7 +30,7 @@ MPI ?= open-mpi-5
 GPU ?= none
 
 BASE_IMAGE_NAME ?= docker.io/almalinux/9-base
-BASE_IMAGE_TAG ?= 9.8
+BASE_IMAGE_TAG ?= 9.9
 DATA_IMAGE_NAME ?= docker.io/kuanchihwang/atm-sci-container-data
 BINARY_DATA_TAG ?= 2026-11-19_binary
 SOURCE_DATA_TAG ?= 2026-12-23_source
