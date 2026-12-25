@@ -344,11 +344,11 @@ compile_and_install_libevent() {
 }
 
 compile_and_install_pmi2() {
-    echo ">>>>> Preparing PMI2"
+    echo ">>>>> Preparing Slurm PMI-2"
     extract_archive "${INFRASTRUCTURE_PATH}/slurm-25.11.9.tar.bz2"
     stage_build_directory slurm-25.11.9
 
-    echo ">>>>> Configuring PMI2"
+    echo ">>>>> Configuring Slurm PMI-2"
     ../source/configure --help
     CC="${SELECTED_CC}" CFLAGS="${SELECTED_CFLAGS}" \
     CXX="${SELECTED_CXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
@@ -360,13 +360,13 @@ compile_and_install_pmi2() {
         --without-munge
     patch_libtool_to_disable_rpath
 
-    echo ">>>>> Compiling PMI2"
+    echo ">>>>> Compiling Slurm PMI-2"
     make_compile -C contribs/pmi2
 
-    echo ">>>>> Installing PMI2"
+    echo ">>>>> Installing Slurm PMI-2"
     make_install -C contribs/pmi2
 
-    echo ">>>>> PMI2 - OK"
+    echo ">>>>> Slurm PMI-2 - OK"
     cd -
 }
 
