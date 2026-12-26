@@ -951,10 +951,37 @@ compile_and_install_pfunit() {
     fi
 
     echo ">>>>> Preparing pFUnit"
-    if [ ! -d pFUnit-v4.20.2 ]; then
-        extract_archive "${LIBRARIES_PATH}/pFUnit-v4.20.2.tar"
-    fi
-    stage_build_directory pFUnit-v4.20.2
+    # Massage input for pFUnit.
+    case "${COMPILER}" in
+        gnu-*)
+            # pFUnit version 4.23.0 drops support for gfortran < 14, which we still need to support.
+            # pFUnit is pinned at version 4.22.0 due to this.
+            if [ ! -d pFUnit-v4.22.0 ]; then
+                extract_archive "${LIBRARIES_PATH}/pFUnit-v4.22.0.tar"
+            fi
+            stage_build_directory pFUnit-v4.22.0
+            ;;
+        intel-*)
+            # pFUnit version 4.23.0 drops support for ifort and ifx < 2024, which we still need to support.
+            # pFUnit is pinned at version 4.22.0 due to this.
+            if [ ! -d pFUnit-v4.22.0 ]; then
+                extract_archive "${LIBRARIES_PATH}/pFUnit-v4.22.0.tar"
+            fi
+            stage_build_directory pFUnit-v4.22.0
+            ;;
+        nvidia-*)
+            # pFUnit outright does not work with miserably buggy nvfortran. The patch set applies very hacky workarounds to make it sort of work...
+            # pFUnit is pinned at version 4.22.0 due to this.
+            if [ ! -d pFUnit-v4.22.0 ]; then
+                extract_archive "${LIBRARIES_PATH}/pFUnit-v4.22.0.tar"
+                apply_patch_to_directory "${PATCHES_PATH}/pFUnit-"*".patch" pFUnit-v4.22.0
+            fi
+            stage_build_directory pFUnit-v4.22.0
+            ;;
+        *)
+            return 1
+            ;;
+    esac
 
     echo ">>>>> Configuring pFUnit"
     CC="${SELECTED_MPICC}" CFLAGS="${SELECTED_CFLAGS}" \
@@ -971,7 +998,7 @@ compile_and_install_pfunit() {
         -D ENABLE_MPI_F08=FALSE \
         -D ENABLE_TESTS=FALSE \
         -D SKIP_ESMF=TRUE \
-        -D SKIP_FHAMCREST=FALSE \
+        -D SKIP_FHAMCREST=TRUE \
         -D SKIP_MPI=FALSE \
         -D SKIP_OPENMP=FALSE \
         -D SKIP_ROBUST=FALSE \

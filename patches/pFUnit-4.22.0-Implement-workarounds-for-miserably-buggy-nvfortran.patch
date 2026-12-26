@@ -1,0 +1,468 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kuan-Chih Wang <kuanchihwang@outlook.com>
+Date: Tue, 22 Dec 2026 12:00:00 +0000
+Subject: [PATCH] gFTL map: unique guard for private procedure names
+
+Mangle the private specific procedure names of each map instantiation with
+the name of the map type instead of a fixed `map_` prefix. With a fixed
+prefix, every map has identically named private procedures; when a scope
+can see several such modules, NVHPC (nvfortran) may export the type-bound
+procedure bindings without their explicit interfaces, so callers omit the
+hidden type descriptor arguments (invalid memory accesses or absurdly large
+allocation requests).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../gFTL-shared/extern/gFTL/include/v2/map/header.inc     | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/extern/fArgParse/extern/gFTL-shared/extern/gFTL/include/v2/map/header.inc b/extern/fArgParse/extern/gFTL-shared/extern/gFTL/include/v2/map/header.inc
+index 4e175b8..499c8ec 100644
+--- a/extern/fArgParse/extern/gFTL-shared/extern/gFTL/include/v2/map/header.inc
++++ b/extern/fArgParse/extern/gFTL-shared/extern/gFTL/include/v2/map/header.inc
+@@ -6,7 +6,13 @@
+ #define __map_iterator MapIterator
+ 
+ #define __map_pair Pair
+-#define __map_guard map_
++! Mangle the private specific procedure names with the name of this map type (e.g., `MyMap_insert_key_value`)
++! instead of a fixed prefix (e.g., `map_insert_key_value`). With a fixed prefix, every map instantiation has
++! identically named private procedures. When a scope can see several such modules, NVHPC (nvfortran) may
++! export the type-bound procedure bindings without their explicit interfaces. Callers then omit the hidden
++! type descriptor arguments of polymorphic dummy arguments and function results, resulting in invalid memory
++! accesses or absurdly large allocation requests.
++#define __map_guard __IDENTITY(__map)__IDENTITY(_)
+ 
+ #define __map_set Set
+ #define __map_set_node SetNode
+-- 
+2.52.0
+
+
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kuan-Chih Wang <kuanchihwang@outlook.com>
+Date: Tue, 22 Dec 2026 12:00:00 +0000
+Subject: [PATCH] gFTL set: copy new node value through set_value
+
+When a new non-root node is inserted, copy the value with the `set_value`
+type-bound procedure (as the root node branch already does) instead of the
+intrinsic assignment `new%value = value`.
+
+NVHPC (nvfortran) bug: for an allocatable scalar `new`, intrinsic assignment
+to its component does not deep-copy the allocatable components of the
+dynamic type held by an unlimited polymorphic (`class(*)`) allocatable
+component, which are left unallocated (e.g., the string of a fArgParse
+`String` stored in a `StringUnlimitedMap`).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../gFTL-shared/extern/gFTL/include/v2/set/procedures.inc   | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/extern/fArgParse/extern/gFTL-shared/extern/gFTL/include/v2/set/procedures.inc b/extern/fArgParse/extern/gFTL-shared/extern/gFTL/include/v2/set/procedures.inc
+index 0a900cc..ea251d0 100644
+--- a/extern/fArgParse/extern/gFTL-shared/extern/gFTL/include/v2/set/procedures.inc
++++ b/extern/fArgParse/extern/gFTL-shared/extern/gFTL/include/v2/set/procedures.inc
+@@ -202,7 +202,11 @@
+          allocate(new)
+          if (present(iter)) iter%node => new
+          call new%set_parent(parent)
+-         __T_COPY__(new%value, value)
++         ! Copy the value through the `set_value` type-bound procedure (as the root node branch below does) instead of
++         ! assigning to `new%value` directly. When `new` is an allocatable variable and the value contains an unlimited
++         ! polymorphic (`class(*)`) allocatable component, NVHPC (nvfortran) performs only a shallow copy of that
++         ! component's dynamic type: its own allocatable components (e.g., deferred-length strings) end up unallocated.
++         call new%set_value(value)
+ 
+          call parent%set_child(merge(__LEFT, __RIGHT, __T_LT__(value, parent%get_value())), new)
+          if (allocated(new)) error stop 'should be deallocated'
+-- 
+2.52.0
+
+
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kuan-Chih Wang <kuanchihwang@outlook.com>
+Date: Tue, 22 Dec 2026 12:00:00 +0000
+Subject: [PATCH] fArgParse String: add a default-initialized component
+
+NVHPC (nvfortran) bug: for a function result of a derived type with a
+deferred-length character allocatable component and no default
+initialization, only the address word of the component is nullified; the
+rest of its hidden descriptor is left as stack garbage. Later polymorphic
+copies (`allocate(x, source=y)` or assignment to `class(*)`) consult that
+garbage and may copy only the address of the string, resulting in
+use-after-free and double-free. With fArgParse this corrupts the default
+value of `--runner`, so pFUnit stops with "unsupported runner".
+
+A default-initialized component makes nvfortran initialize the whole
+function result from a zeroed template.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ extern/fArgParse/src/String.F90 | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/extern/fArgParse/src/String.F90 b/extern/fArgParse/src/String.F90
+index 516a07c..42048da 100644
+--- a/extern/fArgParse/src/String.F90
++++ b/extern/fArgParse/src/String.F90
+@@ -7,6 +7,12 @@ module fp_String
+   public :: String
+   type :: String
+      character(:), allocatable :: string
++     ! Workaround for NVHPC (nvfortran): a default-initialized component makes the compiler fully initialize function
++     ! results of this type (e.g., from `new_string`). Otherwise, only the address of the `string` component is
++     ! nullified, while the rest of its hidden descriptor is left as stack garbage. Later polymorphic copies (e.g.,
++     ! `allocate(x, source=y)` where `y` is `class(*)`) then may copy only the address of the `string` component
++     ! instead of the string itself, resulting in use-after-free and double-free.
++     logical, private :: nvhpc_workaround = .false.
+   end type String
+ 
+   ! ifort-18 fails some use cases unless we provide an explicit copy
+-- 
+2.52.0
+
+
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kuan-Chih Wang <kuanchihwang@outlook.com>
+Date: Tue, 22 Dec 2026 12:00:00 +0000
+Subject: [PATCH] TestCase%run: do not use the inner_run internal procedure
+ with nvfortran
+
+NVHPC (nvfortran) bug: inside the internal procedure `inner_run`, the
+type-bound call `this%getSurrogate()` is dispatched through an
+uninitialized stack slot (the type descriptor slot of the function result)
+instead of the hidden type descriptor argument of the dummy `this`, which
+is dropped. Every test segfaults.
+
+Under `__NVCOMPILER`, run the test directly in `run`. The NAG workaround
+is kept for other compilers.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/funit/core/TestCase.F90 | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/src/funit/core/TestCase.F90 b/src/funit/core/TestCase.F90
+index a65162e..a79995c 100644
+--- a/src/funit/core/TestCase.F90
++++ b/src/funit/core/TestCase.F90
+@@ -101,11 +101,26 @@ contains
+       class (TestResult), intent(inout) :: tstResult
+       class (ParallelContext), intent(in) :: context
+ 
++#ifdef __NVCOMPILER
++      ! Workaround for NVHPC (nvfortran): inside the internal procedure `inner_run` below, the type-bound call
++      ! `this%getSurrogate()` is dispatched through an uninitialized stack slot instead of the type descriptor of
++      ! the dummy argument `this`, resulting in segmentation faults. Run the test directly here instead.
++      class (SurrogateTestCase), allocatable :: surrogate
++
++      ! Always run serial tests in a serial context.
++      if (context%isRootProcess()) then
++         allocate(surrogate,source=this%getSurrogate())
++         call tstResult%run(surrogate, THE_SERIAL_CONTEXT)
++      end if
++
++      call context%barrier()
++#else
+       ! NAG 6.1 revealed that one cannot rely on surrogate
+       ! due to the non-TARGET for argument "this".
+       ! NAG provided the workaround with this inner procedure.
+ 
+       call inner_run(this, tstresult, context)
++#endif
+ 
+    contains
+ 
+-- 
+2.52.0
+
+
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kuan-Chih Wang <kuanchihwang@outlook.com>
+Date: Tue, 22 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Use allocate(source=) for polymorphic function-result
+ assignments
+
+NVHPC (nvfortran) bug: `x = F()`, where `x` is an unallocated polymorphic
+allocatable and `F` returns a derived type without allocatable components,
+allocates `x` with its declared type and writes the result in place, so the
+dynamic type of `x` is wrong. Type-bound calls then jump to null (e.g.,
+`ResultPrinter` as a listener) or to the wrong procedures.
+
+Affected: the printers in FUnit.F90 (`XmlPrinter`, `ResultPrinter`) and the
+contexts in `get_context` (`SerialContext`, `MpiContext`).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/funit/FUnit.F90   | 10 +++++++---
+ src/pfunit/pFUnit.F90 |  5 ++++-
+ 2 files changed, 11 insertions(+), 4 deletions(-)
+
+diff --git a/src/funit/FUnit.F90 b/src/funit/FUnit.F90
+index f116811..3f88fb3 100644
+--- a/src/funit/FUnit.F90
++++ b/src/funit/FUnit.F90
+@@ -78,9 +78,10 @@ contains
+       if (associated(option)) then
+          call cast(option, xml)
+          if (xml) then
+-            printer = XmlPrinter(unit)
++            ! See the note on NVHPC (nvfortran) in `get_context` below.
++            allocate(printer, source=XmlPrinter(unit))
+          else
+-            printer = ResultPrinter(unit)
++            allocate(printer, source=ResultPrinter(unit))
+          end if
+       end if
+ 
+@@ -445,7 +446,10 @@ contains
+          print*,'Cannot use MPI - need to link with pFUnit not FUnit.'
+          stop 1
+       end if
+-      context = SerialContext()
++      ! Workaround for NVHPC (nvfortran): assigning a function result of a derived type without allocatable components to
++      ! an unallocated polymorphic allocatable variable (e.g., `x = F()`) allocates it with its declared type instead of the
++      ! dynamic type of the function result, resulting in invalid type-bound procedure calls. Use `allocate` with `source`.
++      allocate(context, source=SerialContext())
+    end function get_context
+ 
+ 
+diff --git a/src/pfunit/pFUnit.F90 b/src/pfunit/pFUnit.F90
+index dabc6d4..f3594d3 100644
+--- a/src/pfunit/pFUnit.F90
++++ b/src/pfunit/pFUnit.F90
+@@ -151,7 +151,10 @@ contains
+    function get_context() result(context)
+       class (ParallelContext), allocatable :: context
+ 
+-      context = MpiContext()
++      ! Workaround for NVHPC (nvfortran): assigning a function result of a derived type without allocatable components to
++      ! an unallocated polymorphic allocatable variable (e.g., `x = F()`) allocates it with its declared type instead of the
++      ! dynamic type of the function result, resulting in invalid type-bound procedure calls. Use `allocate` with `source`.
++      allocate(context, source=MpiContext())
+ 
+    end function get_context
+ 
+-- 
+2.52.0
+
+
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kuan-Chih Wang <kuanchihwang@outlook.com>
+Date: Tue, 22 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add default-initialized components to pattern and filter
+ types
+
+Same NVHPC (nvfortran) bug as for the fArgParse `String` type: function
+results of types with deferred-length character allocatable components and
+no default initialization are only partially initialized, and later
+polymorphic copies may copy only the address of the string.
+
+Add a default-initialized component to `AbstractPattern` and `TestFilter`
+(covering `LiteralPattern`, `RepeatPattern`, `NameFilter`, `GlobFilter`,
+`RegexFilter`, ...) and to `GlobPattern` and `RegularExpression`. Fixes
+crashes in the pattern tests and in glob-based test filtering (`-f`).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/funit/core/AbstractPattern.F90   | 6 ++++++
+ src/funit/core/GlobPattern.F90       | 6 ++++++
+ src/funit/core/RegularExpression.F90 | 6 ++++++
+ src/funit/core/TestFilter.F90        | 6 ++++++
+ 4 files changed, 24 insertions(+)
+
+diff --git a/src/funit/core/AbstractPattern.F90 b/src/funit/core/AbstractPattern.F90
+index 25a5eeb..24c11fc 100644
+--- a/src/funit/core/AbstractPattern.F90
++++ b/src/funit/core/AbstractPattern.F90
+@@ -5,6 +5,12 @@ module PF_AbstractPattern
+    public :: AbstractPattern
+ 
+    type, abstract :: AbstractPattern
++      ! Workaround for NVHPC (nvfortran): a default-initialized component makes the compiler fully initialize function
++      ! results of this type and its extensions (e.g., from constructors). Otherwise, only the address of a deferred-length
++      ! character component is nullified, while the rest of its hidden descriptor is left as stack garbage. Later
++      ! polymorphic copies then may copy only the address of the string instead of the string itself, resulting in
++      ! use-after-free and double-free.
++      logical, private :: nvhpc_workaround = .false.
+    contains
+       procedure(match), deferred :: match
+    end type AbstractPattern
+diff --git a/src/funit/core/GlobPattern.F90 b/src/funit/core/GlobPattern.F90
+index 7537853..70cfec1 100644
+--- a/src/funit/core/GlobPattern.F90
++++ b/src/funit/core/GlobPattern.F90
+@@ -7,6 +7,12 @@ module PF_GlobPattern
+    type :: GlobPattern
+       private
+       character(len=:), allocatable :: pattern
++      ! Workaround for NVHPC (nvfortran): a default-initialized component makes the compiler fully initialize function
++      ! results of this type and its extensions (e.g., from constructors). Otherwise, only the address of a deferred-length
++      ! character component is nullified, while the rest of its hidden descriptor is left as stack garbage. Later
++      ! polymorphic copies then may copy only the address of the string instead of the string itself, resulting in
++      ! use-after-free and double-free.
++      logical, private :: nvhpc_workaround = .false.
+    contains
+       procedure :: match
+    end type GlobPattern
+diff --git a/src/funit/core/RegularExpression.F90 b/src/funit/core/RegularExpression.F90
+index 958b6e7..839d6ff 100644
+--- a/src/funit/core/RegularExpression.F90
++++ b/src/funit/core/RegularExpression.F90
+@@ -7,6 +7,12 @@ module PF_RegularExpression
+    type :: RegularExpression
+       private
+       character(len=:), allocatable :: pattern
++      ! Workaround for NVHPC (nvfortran): a default-initialized component makes the compiler fully initialize function
++      ! results of this type and its extensions (e.g., from constructors). Otherwise, only the address of a deferred-length
++      ! character component is nullified, while the rest of its hidden descriptor is left as stack garbage. Later
++      ! polymorphic copies then may copy only the address of the string instead of the string itself, resulting in
++      ! use-after-free and double-free.
++      logical, private :: nvhpc_workaround = .false.
+    contains
+       procedure :: match
+    end type RegularExpression
+diff --git a/src/funit/core/TestFilter.F90 b/src/funit/core/TestFilter.F90
+index 7683e3b..61343e3 100644
+--- a/src/funit/core/TestFilter.F90
++++ b/src/funit/core/TestFilter.F90
+@@ -5,6 +5,12 @@ module pf_TestFilter
+   public :: TestFilter
+ 
+   type, abstract :: TestFilter
++     ! Workaround for NVHPC (nvfortran): a default-initialized component makes the compiler fully initialize function
++     ! results of this type and its extensions (e.g., from constructors). Otherwise, only the address of a deferred-length
++     ! character component is nullified, while the rest of its hidden descriptor is left as stack garbage. Later
++     ! polymorphic copies then may copy only the address of the string instead of the string itself, resulting in
++     ! use-after-free and double-free.
++     logical, private :: nvhpc_workaround = .false.
+    contains
+      procedure(filter), deferred :: filter
+   end type TestFilter
+-- 
+2.52.0
+
+
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kuan-Chih Wang <kuanchihwang@outlook.com>
+Date: Tue, 22 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Use insert_key_value instead of the generic insert on Test
+ annotations
+
+NVHPC (nvfortran) bug: a call of the generic type-bound procedure `insert`
+on an extension of a gFTL map type (e.g., `Test`, which extends
+`StringTestAnnotationMap`) silently generates no code. The `Disable` and
+timeout annotations are therefore never recorded: disabled tests are run.
+
+Call the specific binding `insert_key_value` in the code generated by
+pFUnitParser.py, in RemoteProxyTestCase, and in the two self tests that do
+the same.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ bin/funit/pFUnitParser.py              | 6 ++++--
+ src/funit/core/RemoteProxyTestCase.F90 | 4 +++-
+ tests/funit-core/Test_DisableTest.pf   | 2 +-
+ tests/funit-core/robustTestSuite.F90   | 2 +-
+ 4 files changed, 9 insertions(+), 5 deletions(-)
+
+diff --git a/bin/funit/pFUnitParser.py b/bin/funit/pFUnitParser.py
+index 11647ce..6a1ee98 100644
+--- a/bin/funit/pFUnitParser.py
++++ b/bin/funit/pFUnitParser.py
+@@ -1090,8 +1090,10 @@ class Parser:
+ 
+         self.outputFile.write("   if(allocated(t)) deallocate(t)\n")
+         self.outputFile.write("   allocate(t, source=" + type + "(" + args + "))\n")
++        # Call the specific type-bound procedure `insert_key_value` instead of the generic `insert`: NVHPC (nvfortran)
++        # silently generates no code for the generic `insert` when it is called on extensions of the map type (e.g., `Test`).
+         if "disable" in testMethod:
+-            self.outputFile.write("   call t%insert(Disable%type_name(),Disable)\n")
++            self.outputFile.write("   call t%insert_key_value(Disable%type_name(),Disable)\n")
+         self.outputFile.write("   call suite%addTest(t)\n")
+ 
+     def addMpiTestMethod(self, testMethod):
+@@ -1122,7 +1124,7 @@ class Parser:
+             self.outputFile.write("   if(allocated(t)) deallocate(t)\n")
+             self.outputFile.write("   allocate(t, source=" + type + "(" + args + "))\n")
+             if "disable" in testMethod:
+-                self.outputFile.write("   call t%insert(Disable%type_name(),Disable)\n")
++                self.outputFile.write("   call t%insert_key_value(Disable%type_name(),Disable)\n")
+             self.outputFile.write("   call suite%addTest(t)\n")
+ 
+     def addUserTestMethod(self, testMethod):
+diff --git a/src/funit/core/RemoteProxyTestCase.F90 b/src/funit/core/RemoteProxyTestCase.F90
+index 117cc91..26876c0 100644
+--- a/src/funit/core/RemoteProxyTestCase.F90
++++ b/src/funit/core/RemoteProxyTestCase.F90
+@@ -77,7 +77,9 @@ contains
+       call proxy%setName(a_test%getName())
+ 
+       if(a_test%is_disabled()) then
+-         call proxy%insert(Disable%type_name(),Disable)
++         ! Workaround for NVHPC (nvfortran): call the specific type-bound procedure `insert_key_value` instead of the
++         ! generic `insert`. For extensions of the map type (e.g., `Test`), no code is generated for the generic `insert`.
++         call proxy%insert_key_value(Disable%type_name(),Disable)
+       end if
+       
+    end function newRemoteProxyTestCase
+diff --git a/tests/funit-core/Test_DisableTest.pf b/tests/funit-core/Test_DisableTest.pf
+index 5d32310..0929cc9 100644
+--- a/tests/funit-core/Test_DisableTest.pf
++++ b/tests/funit-core/Test_DisableTest.pf
+@@ -16,7 +16,7 @@ contains
+       
+       s = TestSuite()
+       allocate(t, source=TestMethod('test_is_disabled',test_is_disabled))
+-      call t%insert(Disable%type_name(), Disable)
++      call t%insert_key_value(Disable%type_name(), Disable) ! NVHPC (nvfortran) drops generic `insert` on map extensions
+       call s%addTest(t)
+ 
+       deallocate(t)
+diff --git a/tests/funit-core/robustTestSuite.F90 b/tests/funit-core/robustTestSuite.F90
+index 4cda696..ced935a 100644
+--- a/tests/funit-core/robustTestSuite.F90
++++ b/tests/funit-core/robustTestSuite.F90
+@@ -45,7 +45,7 @@ contains
+ 
+       t = TestMethod('testRunHangs', testRunHangs)
+       timeout = TimeoutAnnotation(0.1)
+-      call t%insert(timeout%type_name(), timeout)
++      call t%insert_key_value(timeout%type_name(), timeout) ! NVHPC (nvfortran) drops generic `insert` on map extensions
+       call suite%addTest( t )
+ 
+       call suite%addTest( TestMethod('testRunStops', testRunStops) )
+-- 
+2.52.0
+
+
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kuan-Chih Wang <kuanchihwang@outlook.com>
+Date: Tue, 22 Dec 2026 12:00:00 +0000
+Subject: [PATCH] pFUnit_private: use PF_MpiTestMethod with an only list
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/pfunit/pFUnit.F90 | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/src/pfunit/pFUnit.F90 b/src/pfunit/pFUnit.F90
+index f3594d3..9438a27 100644
+--- a/src/pfunit/pFUnit.F90
++++ b/src/pfunit/pFUnit.F90
+@@ -26,7 +26,10 @@ module pFUnit_private
+    use PF_MpiContext
+    use PF_MpiTestCase
+    use PF_MpiTestParameter
+-   use PF_MpiTestMethod
++   ! Workaround for NVHPC (nvfortran): a program unit that accesses `MpiTestMethod` through a module that re-exports it
++   ! from a full `use PF_MpiTestMethod` (e.g., `use pFUnit`) and calls the `MpiTestMethod` constructor triggers an
++   ! internal compiler error ("Bad ilm operand"). This affects all generated `@mpitest` test suites. Use an `only` list.
++   use PF_MpiTestMethod, only: MpiTestMethod
+    implicit none
+    private
+ 
+-- 
+2.52.0
+

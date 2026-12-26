@@ -204,8 +204,8 @@ compile_and_install_hwloc() {
     esac
 
     echo ">>>>> Preparing hwloc"
-    extract_archive "${INFRASTRUCTURE_PATH}/hwloc-2.12.2.tar.gz"
-    stage_build_directory hwloc-2.12.2
+    extract_archive "${INFRASTRUCTURE_PATH}/hwloc-2.16.0.tar.gz"
+    stage_build_directory hwloc-2.16.0
 
     echo ">>>>> Configuring hwloc"
     ../source/configure --help
@@ -344,11 +344,11 @@ compile_and_install_libevent() {
 }
 
 compile_and_install_pmi2() {
-    echo ">>>>> Preparing PMI2"
-    extract_archive "${INFRASTRUCTURE_PATH}/slurm-24.11.7.tar.bz2"
-    stage_build_directory slurm-24.11.7
+    echo ">>>>> Preparing Slurm PMI-2"
+    extract_archive "${INFRASTRUCTURE_PATH}/slurm-25.11.9.tar.bz2"
+    stage_build_directory slurm-25.11.9
 
-    echo ">>>>> Configuring PMI2"
+    echo ">>>>> Configuring Slurm PMI-2"
     ../source/configure --help
     CC="${SELECTED_CC}" CFLAGS="${SELECTED_CFLAGS}" \
     CXX="${SELECTED_CXX}" CXXFLAGS="${SELECTED_CXXFLAGS}" \
@@ -360,21 +360,20 @@ compile_and_install_pmi2() {
         --without-munge
     patch_libtool_to_disable_rpath
 
-    echo ">>>>> Compiling PMI2"
+    echo ">>>>> Compiling Slurm PMI-2"
     make_compile -C contribs/pmi2
 
-    echo ">>>>> Installing PMI2"
+    echo ">>>>> Installing Slurm PMI-2"
     make_install -C contribs/pmi2
 
-    echo ">>>>> PMI2 - OK"
+    echo ">>>>> Slurm PMI-2 - OK"
     cd -
 }
 
 compile_and_install_pmix() {
     echo ">>>>> Preparing PMIx"
-    extract_archive "${INFRASTRUCTURE_PATH}/pmix-5.0.11.tar.gz"
-    apply_patch_to_directory "${PATCHES_PATH}/pmix-"*".patch" pmix-5.0.11
-    stage_build_directory pmix-5.0.11
+    extract_archive "${INFRASTRUCTURE_PATH}/pmix-5.0.12.tar.gz"
+    stage_build_directory pmix-5.0.12
 
     echo ">>>>> Configuring PMIx"
     ../source/configure --help
@@ -470,8 +469,8 @@ compile_and_install_ucx() {
     esac
 
     echo ">>>>> Preparing UCX"
-    extract_archive "${INFRASTRUCTURE_PATH}/ucx-1.22.0.tar.gz"
-    stage_build_directory ucx-1.22.0
+    extract_archive "${INFRASTRUCTURE_PATH}/ucx-1.23.0.tar.gz"
+    stage_build_directory ucx-1.23.0
 
     echo ">>>>> Configuring UCX"
     ../source/contrib/configure-release-mt --help
@@ -602,8 +601,8 @@ compile_and_install_libfabric() {
     esac
 
     echo ">>>>> Preparing libfabric"
-    extract_archive "${INFRASTRUCTURE_PATH}/libfabric-2.7.0.tar.bz2"
-    stage_build_directory libfabric-2.7.0
+    extract_archive "${INFRASTRUCTURE_PATH}/libfabric-2.8.0.tar.bz2"
+    stage_build_directory libfabric-2.8.0
 
     echo ">>>>> Configuring libfabric"
     ../source/configure --help
